@@ -7,6 +7,8 @@ def create_launcher_shortcuts(root):
     helper = root / 'Add-Ons/Tools/Helper-CEI'
     launcher = helper / 'ComfyUI-EZi-Launcher.py'
     python = root / 'python_embeded/pythonw.exe'
+    if not python.is_file():
+        python = root / 'python_embeded/python.exe'
     if not launcher.is_file() or not python.is_file():
         raise FileNotFoundError('EZi Launcher or portable Python is missing')
     shell = win32com.client.Dispatch('WScript.Shell')

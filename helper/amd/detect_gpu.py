@@ -87,6 +87,7 @@ PCI_DEV_TO_GFX = {
     '743f': ('gfx1034', 'Navi 24 (RX 6400/6500 XT/6500M)', True),
     '1681': ('gfx1035', 'Rembrandt (680M/660M)', True),
     '1506': ('gfx1036', 'Mendocino (610M)', True),
+    '13c0': ('gfx1036', 'Raphael/Granite Ridge (Ryzen 7000/9000 iGPU)', True),
 
     # RDNA1 - Navi10/12/14
     '7310': ('gfx1010', 'Navi 10 (Pro W5700X)', True),
@@ -143,7 +144,7 @@ GPU_TO_GFX = [
     # RDNA4 (gfx12xx)
     (['rx 9060'], 'gfx1200', 'RDNA 4', True),
     (['rx 9070', 'r9700', 'r9600'], 'gfx1201', 'RDNA 4', True),
-    (['gfx12-0'], 'gfx12-0', 'RDNA 4', True),
+    (['gfx1200', 'gfx12-0'], 'gfx1200', 'RDNA 4', True),
     
     # RDNA3.5 (gfx115x)
     (['890m', '880m'], 'gfx1150', 'Strix Point', True),
@@ -151,16 +152,16 @@ GPU_TO_GFX = [
     (['860m', '840m', '820m'], 'gfx1152', 'Krackan Point', True),
     (['gfx1153'], 'gfx1153', 'RDNA 3.5', True),
     
-    # RDNA3 (gfx110x)
+    # RDNA3 (gfx110x) — check mobile/S SKUs before desktop prefixes (e.g. 'rx 7700s' before 'rx 7700')
     (['rx 7900', 'w7900', 'w7800'], 'gfx1100', 'RDNA 3', True),
-    (['rx 7800', 'rx 7700', 'w7700'], 'gfx1101', 'RDNA 3', True),
     (['rx 7700s', 'rx 7650', 'rx 7600', 'w7600', 'w7500', 'rx 7400', 'w7400'], 'gfx1102', 'RDNA 3', True),
+    (['rx 7800', 'rx 7700', 'w7700'], 'gfx1101', 'RDNA 3', True),
     (['780m', '760m', '740m'], 'gfx1103', 'RDNA 3', True),
        
-    # RDNA2 (gfx103x)
+    # RDNA2 (gfx103x) — check mobile/S SKUs before desktop prefixes ('rx 6800m'/'6800s' before 'rx 6800')
+    (['rx 6800s', 'rx 6700s', 'rx 6650', 'rx 6600', 'w6600', 'rx 6650m', 'rx 6600m', 'rx 6600s'], 'gfx1032', 'RDNA 2', True),
+    (['rx 6850m', 'rx 6800m', 'rx 6750', 'rx 6700m', 'rx 6700'], 'gfx1031', 'RDNA 2', True),
     (['rx 6950', 'rx 6900', 'rx 6800', 'w6800', 'v620'], 'gfx1030', 'RDNA 2', True),
-    (['rx 6750', 'rx 6700', 'rx 6800m', 'rx 6700m', 'rx 6800s', 'rx 6700s'], 'gfx1031', 'RDNA 2', True),
-    (['rx 6650', 'rx 6600', 'w6600', 'rx 6650m', 'rx 6600m', 'rx 6600s'], 'gfx1032', 'RDNA 2', True),
     (['van gogh', 'amd custom apu 0405'], 'gfx1033', 'RDNA 2', True),
     (['rx 6550', 'rx 6500', 'rx 6450', 'rx 6400', 'w6500', 'w6400', 'rx 6300', 'w6300', 'rx 6500m', 'rx 6450m', 'rx 6300m', 'rx 6550m', 'rx 6550s'], 'gfx1034', 'RDNA 2', True),
     (['680m', '660m'], 'gfx1035', 'RDNA 2', True),
@@ -198,7 +199,10 @@ def _parse_gpu_csv(output):
         for row in csv.DictReader(lines):
             name = (row.get('Name') or '').strip()
             pnp_id = (row.get('PNPDeviceID') or '').strip()
-            if name and "AMD" in name and "Radeon" in name:
+            low = name.lower()
+            is_amd_pci = 'VEN_1002' in pnp_id.upper()
+            is_amd_name = ('amd' in low and ('radeon' in low or 'instinct' in low or 'custom apu' in low)) or 'van gogh' in low
+            if name and (is_amd_pci or is_amd_name):
                 amd_gpus.append({'name': name, 'pnp_id': pnp_id})
     except csv.Error:
         pass
@@ -211,7 +215,8 @@ def detect_gpu_wmic():
             capture_output=True,
             text=True,
             check=False,
-            timeout=10
+            timeout=10,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
         
         if result.returncode == 0:

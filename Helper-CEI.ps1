@@ -46,9 +46,12 @@ foreach ($l in [IO.File]::ReadAllLines($BatPath)) {
 function Set-Plan($counts) {
     $script:GrandTotal = 0
     for ($i = 0; $i -lt $counts.Count; $i++) {
-        $StageTotal[$i + 1] = [int]$counts[$i]
-        $script:GrandTotal += [int]$counts[$i]
+        $v = 0
+        if (-not [int]::TryParse([string]$counts[$i], [ref]$v) -or $v -lt 0) { $v = 0 }
+        $StageTotal[$i + 1] = $v
+        $script:GrandTotal += $v
     }
+    if ($script:GrandTotal -le 0) { $script:GrandTotal = 1 }
 }
 Set-Plan $Plan
 
@@ -562,7 +565,8 @@ function Handle-Line([string]$raw) {
             'PLAN' {
                 Set-Plan @($p[1..($p.Count - 1)])
                 $S.Total = [math]::Max($GrandTotal, $S.Index)
-                $ui.TotalCount.Text = '{0} / {1}' -f $S.Index, $S.Total
+                $pct = if ($S.Index -gt 0) { [int][math]::Floor(($S.Index - 1) * 100 / $S.Total) } else { 0 }
+                $ui.TotalCount.Text = if ($S.Index -gt 0) { '{0} / {1}   {2}%' -f $S.Index, $S.Total, $pct } else { "0 / $($S.Total)" }
             }
         }
         return

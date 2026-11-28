@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from runtime import architecture
+from runtime import architecture, rocm_env
 
 NIGHTLY = 'https://nightly.repo.amd.com/rocm/whl-next/'
 STABLE = 'https://stable.repo.amd.com/rocm/whl-next/'
@@ -25,11 +25,28 @@ ONNX_REQUIREMENTS = ('onnx==1.17.0', 'protobuf==4.25.8')
 
 def pip(py, *args, constrained=True):
     env = os.environ.copy()
+    options = []
+    is_install = bool(args and args[0] == 'install')
     if not constrained:
         env.pop('PIP_CONSTRAINT', None)
         env.pop('UV_CONSTRAINT', None)
-    options = []
-    if args and args[0] == 'install':
+    else:
+        cpath = env.get('PIP_CONSTRAINT', '')
+        if cpath and ' ' in cpath:
+            shortened = None
+            if os.name == 'nt':
+                import ctypes
+                buf = ctypes.create_unicode_buffer(1024)
+                if ctypes.windll.kernel32.GetShortPathNameW(cpath, buf, len(buf)) and ' ' not in buf.value:
+                    shortened = buf.value
+            if shortened:
+                env['PIP_CONSTRAINT'] = env['UV_CONSTRAINT'] = shortened
+            else:
+                env.pop('PIP_CONSTRAINT', None)
+                env.pop('UV_CONSTRAINT', None)
+                if is_install:
+                    options.extend(['-c', cpath])
+    if is_install:
         # Install-only option: "pip uninstall" rejects it (no such option).
         options.append('--no-warn-script-location')
         # Embedded Python's ._pth ignores the temporary build environment's PYTHONPATH.
@@ -114,28 +131,31 @@ def disabled_pins(amd_dir):
 
 
 def constraints(py, path):
-    code = "import importlib.metadata as m; print(chr(10).join(d.metadata['Name']+'=='+d.version for d in m.distributions() if d.metadata['Name'].lower().startswith(('torch','rocm','amd-torch','triton','sageattention','bitsandbytes','flash','amd-aiter'))))"
+    code = (
+        "import importlib.metadata as m; "
+        "prefixes=('torch','rocm','amd-torch','triton','sageattention','bitsandbytes','flash','amd-aiter','aiter'); "
+        "print(chr(10).join(d.metadata['Name']+'=='+d.version for d in m.distributions() "
+        "if (d.metadata['Name'] or '').lower().replace('_','-').startswith(prefixes)))"
+    )
     gpu_pins = subprocess.check_output([str(py), '-c', code], text=True).rstrip()
-    extra = '\n'.join(disabled_pins(Path(path).parent))
+    path_dir = Path(path).parent
+    amd_dir = path_dir if (path_dir / 'disabled-packages').is_dir() else Path(__file__).resolve().parent
+    extra = '\n'.join(disabled_pins(amd_dir))
     path.write_text(gpu_pins + '\n' + (extra + '\n' if extra else '') + '\n'.join(ONNX_REQUIREMENTS)
                     + '\nalbumentations==2.0.8\nalbucore==0.0.24\n', encoding='utf-8')
 
 
 def verify(py, root):
     probe = "import torch,json; assert torch.version.hip, 'This is not ROCm PyTorch'; assert torch.cuda.is_available(), 'AMD GPU is unavailable'; x=torch.ones(16,device='cuda'); assert x.sum().item()==16; print(json.dumps({'torch':torch.__version__,'hip':torch.version.hip,'gpu':torch.cuda.get_device_name(0)}))"
-    sdk = [str(py), str(Path(__file__).parent / 'sdk.py')]
-    sdk_root = subprocess.check_output(sdk + ['path', '--root'], text=True).strip()
-    env = os.environ.copy()
-    env['HIP_PATH'] = env['ROCM_PATH'] = sdk_root
-    env['PATH'] = str(py.parent) + ';' + str(py.parent / 'Scripts') + ';' + env.get('PATH', '')
+    env = rocm_env(root, py=py)
     result = subprocess.check_output([str(py), '-c', probe], env=env, text=True)
     return json.loads(result.strip().splitlines()[-1])
 
 
-def receipt(py, arch, versions):
+def receipt(py, arch, versions, root=None):
     specs, index = package_specs(arch, versions)
     return {'created': datetime.now().isoformat(), 'architecture': arch, 'index': index,
-            'requested': specs, 'verified': verify(py, py.parent.parent),
+            'requested': specs, 'verified': verify(py, root or py.parent.parent),
             'packages': json.loads(subprocess.check_output([str(py), '-m', 'pip', 'list', '--format=json'], text=True))}
 
 
@@ -155,12 +175,12 @@ def prepare(root, versions):
     installed = json.loads(subprocess.check_output([str(py), '-m', 'pip', 'list', '--format=json'], text=True))
     remove = [p['name'] for p in installed if p['name'].lower().replace('_', '-') in
               ('torch','torchvision','torchaudio') or p['name'].lower().replace('_', '-').startswith(
-        ('rocm', 'amd-torch', 'triton', 'sageattention', 'bitsandbytes', 'flash-attn', 'amd-aiter'))]
+        ('rocm', 'amd-torch', 'triton', 'sageattention', 'bitsandbytes', 'flash-attn', 'amd-aiter', 'aiter'))]
     if remove:
         pip(py, 'uninstall', '-y', *remove)
     install_gpu(py, arch, versions)
     constraints(py, candidate / 'amd-constraints.txt')
-    data = receipt(py, arch, versions)
+    data = receipt(py, arch, versions, root=root)
     (candidate / 'bundle.json').write_text(json.dumps(data, indent=2), encoding='utf-8')
     (root / 'amd/pending-bundle.txt').write_text(name, encoding='ascii')
     print('Bundle verified and ready to activate:', name)
@@ -168,12 +188,12 @@ def prepare(root, versions):
 
 def select_preset(root, preset):
     arch = architecture(root)
-    if preset.get('architecture',arch) != arch:
-        raise RuntimeError('This preset is for ' + preset['architecture'] + ' only')
+    if preset.get('architecture',arch) != arch or arch in preset.get('unavailable_architectures', []):
+        raise RuntimeError('This preset is not available for ' + arch)
     wanted = preset['versions']
     active_file = root / 'amd/active-bundle.json'
     candidates = [(active_file, None)] + [(path, path.parent.name) for path in
-                  sorted((root/'bundles').glob('*/bundle.json'))]
+                  sorted((root/'bundles').glob('*/bundle.json'), reverse=True)]
     for path,name in candidates:
         if not path.is_file():
             continue
@@ -226,13 +246,13 @@ def delete_saved(root, saved):
 
 
 def menu(root):
-    saved = sorted(p for p in (root / 'bundles').glob('*') if (p / 'bundle.json').exists())
+    saved = sorted((p for p in (root / 'bundles').glob('*') if (p / 'bundle.json').exists()), reverse=True)
     active_file = root / 'amd/active-bundle.json'
     if active_file.exists():
         data = json.loads(active_file.read_text(encoding='utf-8'))
         print('Active:', data.get('verified'), 'Architecture:', data.get('architecture'))
     arch = architecture(root)
-    presets = [preset for preset in json.loads((Path(__file__).parent/'bundle-presets.json').read_text())
+    presets = [preset for preset in json.loads((Path(__file__).parent/'bundle-presets.json').read_text(encoding='utf-8'))
                if preset.get('architecture',arch)==arch and arch not in preset.get('unavailable_architectures',[])]
     print('\nComfyUI-Easy-Install-AMD / ROCm Bundle Manager\n')
     for i,preset in enumerate(presets,1):

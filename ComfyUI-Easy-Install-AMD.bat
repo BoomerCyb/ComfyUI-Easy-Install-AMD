@@ -17,8 +17,15 @@ if "%CEI_HOME:~0,2%"=="\\" (
     exit /b 1
 )
 set "CEI_ROOT=%CD%"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$r=[IO.Path]::GetFullPath($env:CEI_ROOT).TrimEnd('\')+'\'; if($r -ieq ($env:SystemDrive+'\')){exit 1}; foreach($d in @($env:SystemRoot,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:ProgramW6432)){if($d -and $r.StartsWith($d.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){exit 1}}; exit 0"
-if errorlevel 1 (
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if($env:CEI_ROOT.Contains(' ')){exit 2}; $r=[IO.Path]::GetFullPath($env:CEI_ROOT).TrimEnd('\')+'\'; if($r -ieq ($env:SystemDrive+'\')){exit 1}; foreach($d in @($env:SystemRoot,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:ProgramW6432)){if($d -and $r.StartsWith($d.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){exit 1}}; exit 0"
+set "CEI_DIR_RC=%errorlevel%"
+if "%CEI_DIR_RC%"=="2" (
+    echo The install folder path cannot contain spaces: "%CEI_ROOT%"
+    echo Move the installer folder to a path without spaces, for example D:\AI\ComfyUI-Easy-Install-AMD, and run it again.
+    pause
+    exit /b 1
+)
+if not "%CEI_DIR_RC%"=="0" (
     echo Cannot install into system folders like Program Files, Windows or the drive root C:\.
     echo Move the installer folder to another folder, for example D:\AI\, and run it again.
     pause
@@ -44,7 +51,7 @@ rem amd\setup.py sends the same ##STEP lines and corrects the plan: steps per st
 set "CEI_BAT=%~f0"
 set "CEI_GUI=%~dp0Helper-CEI.ps1"
 set "CEI_STAGES=Preparing|PyTorch and packages|Custom nodes|Finishing"
-set "CEI_PLAN=6|3|60|4"
+set "CEI_PLAN=6|3|23|4"
 if defined CEI_WORKER (
     set "PYTHONUNBUFFERED=1"
     set "PIP_PROGRESS_BAR=raw"
@@ -92,22 +99,32 @@ if not exist "%~dp0Helper-CEI.zip" (
 )
 echo ::::::::::::::: Preparing Git and Easy Install helpers :::::::::::::::
 call :step 1 "Git"
-where git.exe >nul 2>&1
-if errorlevel 1 (
-    winget.exe install --id Git.Git -e --source winget --scope user --accept-package-agreements --accept-source-agreements
-    if errorlevel 1 goto failed
-)
 set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%ProgramFiles%\Git\cmd;%PATH%"
+where git.exe >nul 2>&1
+if %errorlevel% neq 0 (
+    winget.exe install --id Git.Git -e --source winget --scope user --accept-package-agreements --accept-source-agreements
+    if %errorlevel% neq 0 goto failed
+    where git.exe >nul 2>&1
+    if %errorlevel% neq 0 (
+        echo Git installation finished, but git.exe was not found in PATH.
+        goto failed
+    )
+)
 if not exist "%AMD_ROOT%\python_embeded" mkdir "%AMD_ROOT%\python_embeded"
 call :step 1 "Helper files"
 tar.exe -xf "%~dp0Helper-CEI.zip" -C "%AMD_ROOT%"
-if errorlevel 1 goto failed
+if %errorlevel% neq 0 goto failed
 call :step 1 "Portable Python"
-if exist "%AMD_ROOT%\python_embeded\python.exe" goto python_ready
+if exist "%AMD_ROOT%\python_embeded\python.exe" (
+    "%AMD_ROOT%\python_embeded\python.exe" -I -c "import ssl" >nul 2>&1
+    if not errorlevel 1 (
+        if %errorlevel% equ 0 goto python_ready
+    )
+)
 echo.
 echo ::::::::::::::: Installing portable Python :::::::::::::::
 curl.exe --fail -L --retry 5 -o "%AMD_ROOT%\python-bootstrap.zip" "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
-if errorlevel 1 goto download_failed
+if %errorlevel% neq 0 goto download_failed
 rem SHA-256 of python.org's python-3.12.10-embed-amd64.zip (its MD5, fe8ef205f2e9c3ba44d0cf9954e1abd3, is on python.org)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try{$h=(Get-FileHash -LiteralPath ($env:AMD_ROOT + '\python-bootstrap.zip') -Algorithm SHA256 -ErrorAction Stop).Hash}catch{Write-Host $_.Exception.Message;exit 2};if($h -eq '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'){exit 0}else{Write-Host ('Actual SHA256: '+$h);exit 1}"
 set "HASH_RC=%errorlevel%"
@@ -124,7 +141,7 @@ if %HASH_RC% neq 0 (
     goto failed
 )
 tar.exe -xf "%AMD_ROOT%\python-bootstrap.zip" -C "%AMD_ROOT%\python_embeded"
-if errorlevel 1 goto failed
+if %errorlevel% neq 0 goto failed
 if not exist "%AMD_ROOT%\python_embeded\python.exe" (
     echo.
     echo Failed to extract python.exe. Your antivirus may have blocked Python files:
@@ -143,15 +160,20 @@ if not exist "%AMD_ROOT%\python_embeded\python.exe" (
     echo import site
 )
 call :step 1 "pip"
-if exist "%AMD_ROOT%\python_embeded\Lib\site-packages\pip" goto pip_ready
+if exist "%AMD_ROOT%\python_embeded\Lib\site-packages\pip" (
+    "%AMD_ROOT%\python_embeded\python.exe" -I -m pip --version >nul 2>&1
+    if not errorlevel 1 (
+        if %errorlevel% equ 0 goto pip_ready
+    )
+)
 curl.exe --fail -L --retry 5 -o "%AMD_ROOT%\get-pip.py" "https://bootstrap.pypa.io/get-pip.py"
-if errorlevel 1 curl.exe --fail -L --retry 5 -o "%AMD_ROOT%\get-pip.py" "https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py"
-if errorlevel 1 goto download_failed
+if %errorlevel% neq 0 curl.exe --fail -L --retry 5 -o "%AMD_ROOT%\get-pip.py" "https://raw.githubusercontent.com/pypa/get-pip/main/public/get-pip.py"
+if %errorlevel% neq 0 goto download_failed
 "%AMD_ROOT%\python_embeded\python.exe" "%AMD_ROOT%\get-pip.py"
-if errorlevel 1 goto failed
+if %errorlevel% neq 0 goto failed
 rem Fix from upstream 3.27.3: stop here if pip did not end up working.
 "%AMD_ROOT%\python_embeded\python.exe" -I -m pip --version
-if errorlevel 1 (
+if %errorlevel% neq 0 (
     echo.
     echo Pip did not install correctly. Check the messages above and your internet connection.
     goto failed
@@ -160,10 +182,12 @@ if errorlevel 1 (
 echo.
 echo ::::::::::::::: Setting up ComfyUI-Easy-Install-AMD :::::::::::::::
 "%AMD_ROOT%\python_embeded\python.exe" "%AMD_ROOT%\amd\setup.py"
-if errorlevel 1 goto failed
+if %errorlevel% neq 0 goto failed
 >"%AMD_ROOT%\.amd-installed" echo experimental AMD edition
 :installed
 if defined CEI_WORKER goto worker_finish
+"%AMD_ROOT%\python_embeded\python.exe" "%AMD_ROOT%\amd\cleanup_installer.py"
+if %errorlevel% neq 0 goto failed
 echo.
 echo ================================================================
 echo    ComfyUI-Easy-Install-AMD is ready
@@ -177,15 +201,13 @@ echo    BROWSER  - Launch ComfyUI in your web browser
 echo    EASY MENU - Add-ons, models, tools and PyTorch / ROCm bundles
 echo.
 choice /c LC /n /m "Open EZi Launcher now [L] or close [C]: "
-if not errorlevel 2 start "" "%AMD_ROOT%\ComfyUI-Easy-Install-AMD Launcher.bat"
-"%AMD_ROOT%\python_embeded\python.exe" "%AMD_ROOT%\amd\cleanup_installer.py"
-if errorlevel 1 goto failed
+if %errorlevel% equ 1 call "%AMD_ROOT%\ComfyUI-Easy-Install-AMD Launcher.bat"
 rem (goto) ends this batch first, so deleting it does not print "The batch file cannot be found".
 (goto) 2>nul & del /q "%~f0"
 :worker_finish
 call :step 4 "Cleaning up"
 "%AMD_ROOT%\python_embeded\python.exe" "%AMD_ROOT%\amd\cleanup_installer.py"
-if errorlevel 1 goto failed
+if %errorlevel% neq 0 goto failed
 echo ##DONE
 (goto) 2>nul & del /q "%~f0"
 :download_failed

@@ -12,13 +12,30 @@ TOKEN = re.compile(r'(?:"[^"]*"|[^\s"])+')
 PLACEHOLDER = '{COMFYUI-ARGUMENTS}'
 
 
+def _option_key(token):
+    head = token.split('=', 1)[0]
+    if head.startswith('--'):
+        return re.sub(r'^--(?:enable|disable)-', '--', head)
+    if re.match(r'^-[A-Za-z]', head):
+        return head
+    return None
+
+
 def split(text):
     """(launcher text with the arguments replaced by a placeholder, argument tokens), or None."""
     matches = list(COMMAND.finditer(text))
     if len(matches) != 1 or PLACEHOLDER in text or matches[0]['args'].rstrip().endswith('^'):
         return None
     match = matches[0]
-    return text[:match.start('args')] + PLACEHOLDER + text[match.end('args'):], TOKEN.findall(match['args'])
+    tokens = TOKEN.findall(match['args'])
+    seen = set()
+    for token in tokens:
+        opt = _option_key(token)
+        if opt is not None:
+            if opt in seen:
+                return None  # repeated multi-value options: preserve the user's launcher verbatim
+            seen.add(opt)
+    return text[:match.start('args')] + PLACEHOLDER + text[match.end('args'):], tokens
 
 
 def join(body, args):
@@ -29,8 +46,9 @@ def options(args):
     """Ordered {key: tokens}: each option with its values. --enable-X and --disable-X share one key."""
     result, key = {}, ''
     for token in args:
-        if token.startswith('--'):
-            key = re.sub(r'^--(?:enable|disable)-', '--', token)
+        opt = _option_key(token)
+        if opt is not None:
+            key = opt
             result[key] = [token]
         else:
             result.setdefault(key, []).append(token)
@@ -47,6 +65,6 @@ def merge(old, user, new):
         changed = key in user and (key not in old or user[key] != old[key])
         merged[key] = user[key] if changed else value
     for key, value in user.items():
-        if key not in old and key not in merged:
-            merged[key] = value  # added by the user
+        if key not in merged and (key not in old or value != old[key]):
+            merged[key] = value  # added or customized by the user
     return [token for value in merged.values() for token in value]

@@ -29,14 +29,20 @@ def main():
             print('Already installed:', target, flush=True)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_suffix('.safetensors.part')
+        partial = target.with_suffix(target.suffix + '.part')
+        if expected is not None and partial.exists() and partial.stat().st_size > expected:
+            partial.unlink()
         subprocess.run(['curl.exe', '-L', '--fail', '--retry', '3', '--continue-at', '-', '-o', str(partial), url], check=True)
-        if expected is not None and partial.stat().st_size != expected:
-            raise RuntimeError(f'Download size mismatch: {partial}')
-        with safe_open(str(partial), framework='pt') as model:
-            if not list(model.keys()):
-                raise RuntimeError('Downloaded model contains no tensors')
-        partial.rename(target)
+        try:
+            if expected is not None and partial.stat().st_size != expected:
+                raise RuntimeError(f'Download size mismatch: {partial}')
+            with safe_open(str(partial), framework='pt') as model:
+                if not list(model.keys()):
+                    raise RuntimeError('Downloaded model contains no tensors')
+        except Exception:
+            partial.unlink(missing_ok=True)
+            raise
+        partial.replace(target)
 
 
 if __name__ == '__main__':

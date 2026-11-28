@@ -1,9 +1,13 @@
 """Pinned, resumable model/component downloads for the AMD family add-on."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bundles import constraints, pip
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -21,8 +25,11 @@ def main(family):
             if installed < Version(minimum):
                 requirements.append(name+'>='+minimum)
         if requirements:
-            subprocess.run([sys.executable,'-m','pip','install',*requirements],check=True)
-    catalog = json.loads((Path(__file__).parent/'nunchaku-families-downloads.json').read_text())
+            constraint = ROOT / 'amd/amd-constraints.txt'
+            constraints(Path(sys.executable), constraint)
+            os.environ['PIP_CONSTRAINT'] = os.environ['UV_CONSTRAINT'] = str(constraint)
+            pip(Path(sys.executable), 'install', *requirements)
+    catalog = json.loads((Path(__file__).parent/'nunchaku-families-downloads.json').read_text(encoding='utf-8'))
     entries = [item for key,items in catalog.items() if family in ('all',key) for item in items]
     entries = list({item['path']:item for item in entries}.values())
     print(f'Download set: {family}; {sum(item["size"] for item in entries)/1e9:.1f} GB if missing.',flush=True)
@@ -37,16 +44,22 @@ def main(family):
             continue
         target.parent.mkdir(parents=True,exist_ok=True)
         partial = target.with_suffix(target.suffix+'.part')
+        if partial.exists() and partial.stat().st_size > item['size']:
+            partial.unlink()
         subprocess.run(['curl.exe','-fL','--retry','3','-C','-','-o',str(partial),item['url']],check=True)
-        if partial.stat().st_size != item['size']:
-            raise RuntimeError(f'Download size differs: {target}')
-        if target.suffix == '.safetensors':
-            from safetensors import safe_open
-            with safe_open(str(partial),framework='pt') as checkpoint:
-                if not list(checkpoint.keys()):
-                    raise RuntimeError('Downloaded safetensors file is empty')
-        elif target.suffix == '.json':
-            json.loads(partial.read_text(encoding='utf-8'))
+        try:
+            if partial.stat().st_size != item['size']:
+                raise RuntimeError(f'Download size differs: {target}')
+            if target.suffix == '.safetensors':
+                from safetensors import safe_open
+                with safe_open(str(partial),framework='pt') as checkpoint:
+                    if not list(checkpoint.keys()):
+                        raise RuntimeError('Downloaded safetensors file is empty')
+            elif target.suffix == '.json':
+                json.loads(partial.read_text(encoding='utf-8'))
+        except Exception:
+            partial.unlink(missing_ok=True)
+            raise
         partial.replace(target)
 
 

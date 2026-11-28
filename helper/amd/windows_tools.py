@@ -12,9 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def gpu_registry():
-    gpus = []
+    present, ghosts = [], []
     pci = r'SYSTEM\CurrentControlSet\Enum\PCI'
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, pci) as devices:
+    try:
+        devices_ctx = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, pci)
+    except OSError:
+        return []
+    with devices_ctx as devices:
         for i in range(winreg.QueryInfoKey(devices)[0]):
             device = winreg.EnumKey(devices, i)
             if 'VEN_1002' not in device.upper():
@@ -29,10 +33,15 @@ def gpu_registry():
                                 continue
                             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'SYSTEM\\CurrentControlSet\\Control\\Class\\' + driver) as cls:
                                 name = winreg.QueryValueEx(cls, 'DriverDesc')[0]
-                            gpus.append({'name': name, 'pnp_id': 'PCI\\' + device + '\\' + instance})
-                        except FileNotFoundError:
+                            entry = {'name': name, 'pnp_id': 'PCI\\' + device + '\\' + instance}
+                            try:
+                                with winreg.OpenKey(key, 'Control'):
+                                    present.append(entry)
+                            except OSError:
+                                ghosts.append(entry)
+                        except OSError:
                             continue
-    return gpus
+    return present or ghosts
 
 
 def browser_version():
@@ -84,16 +93,38 @@ def models():
     print('Models linked:', path)
 
 
-def toggle():
+def _rewrite_start_flag(flag_regex, new_flag, busy_msg):
+    if comfyui_running():
+        print(busy_msg)
+        raise SystemExit(3)
     paths = sorted(ROOT.glob('Start ComfyUI*.bat'))
-    disable = '--disable-dynamic-vram' not in (ROOT / 'Start ComfyUI.bat').read_text(encoding='utf-8')
+    updated = {}
     for path in paths:
-        text = path.read_text(encoding='utf-8')
-        text = re.sub(r'\s+--(?:enable|disable)-dynamic-vram', '', text)
-        text = re.sub(r'(?m)^(.*python_embeded\\python\.exe.*amd\\runtime\.py[^\n]*)$',
-                      lambda m: m[1] + (' --disable-dynamic-vram' if disable else ' --enable-dynamic-vram'), text)
-        path.write_text(text, encoding='utf-8')
+        text = path.read_bytes().decode('utf-8')  # bytes: keep the CRLF line endings cmd.exe needs
+        text = re.sub(flag_regex, '', text)
+        text = re.sub(r'(?m)^(.*python_embeded\\python\.exe.*(?:amd\\runtime|ComfyUI\\main)\.py[^\r\n]*)',
+                      lambda m: m[1] + ' ' + new_flag, text)
+        updated[path] = text
+    originals = {path: path.read_bytes() for path in updated}
+    try:
+        for path, text in updated.items():
+            temporary = path.with_name(path.name + '.tmp')
+            temporary.write_bytes(text.encode('utf-8'))
+            temporary.replace(path)
+    except OSError:
+        for path, data in originals.items():
+            path.write_bytes(data)
+        raise
+
+
+def toggle():
+    primary = ROOT / 'Start ComfyUI.bat'
+    disable = '--disable-dynamic-vram' not in primary.read_text(encoding='utf-8')
+    flag = '--disable-dynamic-vram' if disable else '--enable-dynamic-vram'
+    _rewrite_start_flag(r'[ \t]+--(?:enable|disable)-dynamic-vram\b', flag,
+                        'ComfyUI is running. Close it, then toggle Dynamic VRAM again.')
     print('Dynamic VRAM disabled' if disable else 'Dynamic VRAM enabled')
+    print('Restart ComfyUI To Apply.')
 
 
 def comfyui_running(root=ROOT):
@@ -114,34 +145,12 @@ def comfyui_running(root=ROOT):
 
 
 def triton():
-    # cmd.exe re-reads a running batch file by offset, so editing the Start
-    # files under a running ComfyUI can corrupt that session's remaining lines.
-    if comfyui_running():
-        print('ComfyUI is running. Close it, then toggle Triton again.')
-        raise SystemExit(3)
-    paths = sorted(ROOT.glob('Start ComfyUI*.bat'))
     primary = ROOT / 'Start ComfyUI.bat'
     current = primary.read_text(encoding='utf-8')
     enabled = '--enable-triton-backend' in current and '--disable-triton-backend' not in current
     flag = '--disable-triton-backend' if enabled else '--enable-triton-backend'
-    # Prepare every file first, then replace them together; restore all on failure.
-    updated = {}
-    for path in paths:
-        text = path.read_bytes().decode('utf-8')  # bytes: keep the CRLF line endings cmd.exe needs
-        text = re.sub(r'[ \t]+--(?:enable|disable)-triton-backend\b', '', text)
-        text = re.sub(r'(?m)^(.*python_embeded\\python\.exe.*(?:amd\\runtime|ComfyUI\\main)\.py[^\r\n]*)',
-                      lambda m: m[1] + ' ' + flag, text)
-        updated[path] = text
-    originals = {path: path.read_bytes() for path in updated}
-    try:
-        for path, text in updated.items():
-            temporary = path.with_name(path.name + '.tmp')
-            temporary.write_bytes(text.encode('utf-8'))
-            temporary.replace(path)
-    except OSError:
-        for path, data in originals.items():
-            path.write_bytes(data)
-        raise
+    _rewrite_start_flag(r'[ \t]+--(?:enable|disable)-triton-backend\b', flag,
+                        'ComfyUI is running. Close it, then toggle Triton again.')
     print('Triton Backend Disabled' if enabled else 'Triton Backend Enabled')
     print('Restart ComfyUI To Apply. Triton Remains Installed For Custom Nodes.')
 
@@ -174,10 +183,46 @@ def gguf():
 
 def longpaths():
     if not ctypes.windll.shell32.IsUserAnAdmin():
-        result = ctypes.windll.shell32.ShellExecuteW(None, 'runas', sys.executable,
-            subprocess.list2cmdline([str(Path(__file__).resolve()), 'longpaths']), str(ROOT), 1)
-        if result <= 32:
+        from ctypes import wintypes
+
+        class SHELLEXECUTEINFOW(ctypes.Structure):
+            _fields_ = [
+                ('cbSize', wintypes.DWORD),
+                ('fMask', wintypes.ULONG),
+                ('hwnd', wintypes.HWND),
+                ('lpVerb', wintypes.LPCWSTR),
+                ('lpFile', wintypes.LPCWSTR),
+                ('lpParameters', wintypes.LPCWSTR),
+                ('lpDirectory', wintypes.LPCWSTR),
+                ('nShow', ctypes.c_int),
+                ('hInstApp', wintypes.HINSTANCE),
+                ('lpIDList', ctypes.c_void_p),
+                ('lpClass', wintypes.LPCWSTR),
+                ('hkeyClass', wintypes.HKEY),
+                ('dwHotKey', wintypes.DWORD),
+                ('hIconOrMonitor', wintypes.HANDLE),
+                ('hProcess', wintypes.HANDLE),
+            ]
+
+        sei = SHELLEXECUTEINFOW()
+        sei.cbSize = ctypes.sizeof(sei)
+        sei.fMask = 0x00000040  # SEE_MASK_NOCLOSEPROCESS
+        sei.lpVerb = 'runas'
+        sei.lpFile = sys.executable
+        sei.lpParameters = subprocess.list2cmdline([str(Path(__file__).resolve()), 'longpaths'])
+        sei.lpDirectory = str(ROOT)
+        sei.nShow = 1
+        if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
             raise RuntimeError('Administrator access was declined or unavailable')
+        try:
+            ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 0xFFFFFFFF)
+            exit_code = wintypes.DWORD(1)
+            ctypes.windll.kernel32.GetExitCodeProcess(sei.hProcess, ctypes.byref(exit_code))
+            if exit_code.value != 0:
+                raise RuntimeError(f'Elevated long-paths helper failed (exit code {exit_code.value})')
+        finally:
+            ctypes.windll.kernel32.CloseHandle(sei.hProcess)
+        print('Long paths enabled. Restart Windows for all applications to see the change.')
         return
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\FileSystem', 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, 'LongPathsEnabled', 0, winreg.REG_DWORD, 1)

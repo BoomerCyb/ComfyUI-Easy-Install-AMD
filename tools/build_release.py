@@ -56,10 +56,37 @@ def helper_version() -> str:
 
 
 def check_documentation() -> None:
-    """The installer removes the root README and LICENSE only when they match these copies."""
+    """The installer removes the root README, LICENSE, and docs/ only when they match these copies."""
     for name in ("README.md", "LICENSE"):
         if (ROOT / name).read_bytes() != (HELPER / "documentation" / name).read_bytes():
             raise SystemExit(f"{name} differs from helper/documentation/{name}; copy it there.")
+    root_docs = ROOT / "docs"
+    helper_docs = HELPER / "documentation" / "docs"
+    source_only_docs = {"DEVELOPMENT.md"}
+    if root_docs.is_dir():
+        for src in sorted(root_docs.rglob("*")):
+            if src.is_file():
+                rel = src.relative_to(root_docs)
+                if rel.as_posix() in source_only_docs:
+                    continue
+                dst = helper_docs / rel
+                if not dst.is_file() or src.read_bytes() != dst.read_bytes():
+                    raise SystemExit(f"docs/{rel.as_posix()} differs from helper/documentation/docs/{rel.as_posix()}; copy it there.")
+    if helper_docs.is_dir():
+        for dst in sorted(helper_docs.rglob("*")):
+            if dst.is_file():
+                rel = dst.relative_to(helper_docs)
+                src = root_docs / rel
+                if not src.is_file() or src.read_bytes() != dst.read_bytes():
+                    raise SystemExit(f"helper/documentation/docs/{rel.as_posix()} differs from docs/{rel.as_posix()}; copy it there.")
+    # Also ensure root ComfyUI-Easy-Install-AMD.bat keeps CRLF and matches nodes.json count.
+    bat_bytes = require_crlf("ComfyUI-Easy-Install-AMD.bat", (ROOT / "ComfyUI-Easy-Install-AMD.bat").read_bytes())
+    nodes_count = len(json.loads((HELPER / "amd" / "nodes.json").read_text(encoding="utf-8")))
+    plan_match = re.search(r'^set "CEI_PLAN=(\d+)\|(\d+)\|(\d+)\|(\d+)"\r?$', bat_bytes.decode("utf-8"), re.M)
+    if not plan_match or int(plan_match.group(3)) != nodes_count:
+        raise SystemExit(
+            f"ComfyUI-Easy-Install-AMD.bat CEI_PLAN stage-3 count does not match amd/nodes.json ({nodes_count} nodes)."
+        )
 
 
 def launcher_records(files: dict[str, bytes]) -> dict[str, dict]:

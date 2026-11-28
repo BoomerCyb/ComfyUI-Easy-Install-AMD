@@ -1,8 +1,8 @@
 @echo off
 set "PSModulePath="
 cd /d "%~dp0"
-".\python_embeded\python.exe" amd\maintenance.py update
-if errorlevel 1 goto failed
+".\python_embeded\python.exe" amd\maintenance.py update-stable
+if %errorlevel% neq 0 goto failed
 if "%~1"=="" pause
 exit /b 0
 :failed

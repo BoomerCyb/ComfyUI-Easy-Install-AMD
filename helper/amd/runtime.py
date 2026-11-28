@@ -6,9 +6,20 @@ import subprocess
 import sys
 
 
+_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+
 def architecture(root):
-    result = subprocess.run([sys.executable, str(Path(root) / 'amd/detect_gpu.py')],
-                            capture_output=True, text=True, check=True)
+    py_exe = Path(root) / 'python_embeded/python.exe'
+    if not py_exe.is_file():
+        py_exe = Path(sys.executable)
+    try:
+        result = subprocess.run([str(py_exe), str(Path(root) / 'amd/detect_gpu.py')],
+                                capture_output=True, text=True, check=True, creationflags=_NO_WINDOW)
+    except subprocess.CalledProcessError as error:
+        if error.stderr:
+            print(error.stderr.rstrip(), file=sys.stderr, flush=True)
+        raise
     arch = result.stdout.strip()
     if not arch.startswith('gfx') or not arch[3:].isalnum():
         raise RuntimeError('AMD GPU detection returned an invalid architecture')
@@ -26,7 +37,8 @@ def discrete_devices(sdk_root, env):
     if not tool.exists():
         return None
     try:
-        result = subprocess.run([str(tool)], capture_output=True, text=True, timeout=30, env=env)
+        result = subprocess.run([str(tool)], capture_output=True, text=True, timeout=30,
+                                env=env, creationflags=_NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     arches = [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -44,6 +56,35 @@ def _detect_gpu():
     return module
 
 
+def rocm_env(root, py=None, env=None):
+    """Minimal ROCm environment (PATH, HIP_PATH, ROCM_PATH, HIP_VISIBLE_DEVICES) for verification and installers."""
+    root = Path(root)
+    py_exe = Path(py) if py is not None else (root / 'python_embeded/python.exe')
+    if not py_exe.is_file():
+        py_exe = Path(sys.executable)
+    py_dir = py_exe.parent
+    env = dict(os.environ if env is None else env)
+    env['PATH'] = str(py_dir) + os.pathsep + str(py_dir / 'Scripts') + os.pathsep + env.get('PATH', '')
+    env['PYTHONNOUSERSITE'] = '1'
+    env['PYTHONUTF8'] = '1'
+    sdk = [str(py_exe), str(Path(__file__).with_name('sdk.py'))]
+    try:
+        subprocess.run(sdk + ['init'], env=env, check=True, creationflags=_NO_WINDOW)
+        sdk_root = subprocess.check_output(sdk + ['path', '--root'], env=env, text=True,
+                                           creationflags=_NO_WINDOW).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return env
+    env['HIP_PATH'] = env['ROCM_PATH'] = sdk_root
+    bitcode = Path(sdk_root) / 'lib/llvm/amdgcn/bitcode'
+    if bitcode.is_dir() and not (Path(sdk_root) / 'amdgcn/bitcode').is_dir():
+        env['HIP_DEVICE_LIB_PATH'] = str(bitcode)
+    if not env.get('HIP_VISIBLE_DEVICES') and not env.get('CUDA_VISIBLE_DEVICES'):
+        discrete = discrete_devices(sdk_root, env)
+        if discrete:
+            env['HIP_VISIBLE_DEVICES'] = ','.join(map(str, discrete))
+    return env
+
+
 def configure(root, env=None):
     root = Path(root)
     env = dict(os.environ if env is None else env)
@@ -55,9 +96,13 @@ def configure(root, env=None):
     env['PYTHONNOUSERSITE'] = '1'
     env['PYTHONUTF8'] = '1'
     sdk = [str(py / 'python.exe'), str(root / 'amd/sdk.py')]
-    subprocess.run(sdk + ['init'], env=env, check=True)
-    sdk_root = subprocess.check_output(sdk + ['path', '--root'], env=env, text=True).strip()
+    subprocess.run(sdk + ['init'], env=env, check=True, creationflags=_NO_WINDOW)
+    sdk_root = subprocess.check_output(sdk + ['path', '--root'], env=env, text=True,
+                                       creationflags=_NO_WINDOW).strip()
     env['HIP_PATH'] = env['ROCM_PATH'] = sdk_root
+    bitcode = Path(sdk_root) / 'lib/llvm/amdgcn/bitcode'
+    if bitcode.is_dir() and not (Path(sdk_root) / 'amdgcn/bitcode').is_dir():
+        env['HIP_DEVICE_LIB_PATH'] = str(bitcode)
     # a device choice the user made (variable or --cuda-device) wins: main.py applies it after this
     if not env.get('HIP_VISIBLE_DEVICES') and not env.get('CUDA_VISIBLE_DEVICES'):
         discrete = discrete_devices(sdk_root, env)
@@ -77,9 +122,12 @@ def configure(root, env=None):
         env[key] = str(cache)
     if arch != 'gfx1100':
         bin_dir = py / 'Lib/site-packages/_rocm_sdk_devel/bin'
-        env['MIOPEN_SYSTEM_DB_PATH'] = str(bin_dir)
-        env['ROCBLAS_TENSILE_DB_PATH'] = str(bin_dir / 'rocblas')
-        env['ROCBLAS_TENSILE_LIBPATH'] = str(bin_dir / 'rocblas/library')
+        if bin_dir.is_dir():
+            env['MIOPEN_SYSTEM_DB_PATH'] = str(bin_dir)
+        if (bin_dir / 'rocblas').is_dir():
+            env['ROCBLAS_TENSILE_DB_PATH'] = str(bin_dir / 'rocblas')
+        if (bin_dir / 'rocblas/library').is_dir():
+            env['ROCBLAS_TENSILE_LIBPATH'] = str(bin_dir / 'rocblas/library')
     if arch.startswith('gfx120'):
         # On RDNA4, hipBLASLt rejects some bf16 GEMM layouts (HIPBLAS_STATUS_NOT_SUPPORTED) and
         # PyTorch falls back to hipBLAS, warning ~170 times per 3D workflow. Using hipBLAS
@@ -94,6 +142,8 @@ def configure(root, env=None):
 
 def startup_args(arch, args):
     args = list(args)
+    if '--disable-xformers' not in args:
+        args.append('--disable-xformers')
     attention = any(a.startswith('--use-') and 'attention' in a for a in args)
     if not attention:
         args.append('--use-pytorch-cross-attention')

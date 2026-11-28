@@ -10,8 +10,11 @@ const original = graph ? structuredClone(graph) : null;
 
 function apply(enabled) {
     if (!graph) return;
+    const source = enabled ? window.comfyAPI?.defaultGraph?.blankGraph : original;
+    if (!source || typeof source !== "object") return;
+    const copy = structuredClone(source);
     for (const key of Object.keys(graph)) delete graph[key];
-    Object.assign(graph, structuredClone(enabled ? window.comfyAPI.defaultGraph.blankGraph : original));
+    Object.assign(graph, copy);
 }
 
 apply(true); // before the first workflow loads; the setting's value follows in init()

@@ -60,6 +60,8 @@ def mark(*parts):
 
 
 def main():
+    os.environ.setdefault('GIT_TERMINAL_PROMPT', '0')
+    os.environ.setdefault('GCM_INTERACTIVE', 'never')
     root = Path(__file__).resolve().parent.parent
     py = root / 'python_embeded/python.exe'
     nodes = json.loads((root / 'amd/nodes.json').read_text(encoding='utf-8'))
@@ -83,7 +85,8 @@ def main():
     mark('STEP', 1, 'ComfyUI')
     fresh = not (root / 'ComfyUI/.git').exists()
     clone('https://github.com/Comfy-Org/ComfyUI.git', root / 'ComfyUI')
-    if fresh:
+    from install_wtivo_group import local_changes
+    if fresh or not local_changes(root / 'ComfyUI'):
         install_lock.checkout(root / 'ComfyUI', lock.get('comfyui'))
     install_offline_preview(root / 'ComfyUI')
     presets = root / 'preset-files/ComfyUI'
@@ -133,7 +136,7 @@ def main():
         try:
             fresh = not (path / '.git').exists()
             clone(node['url'], path)
-            if fresh:
+            if fresh or not local_changes(path):
                 install_lock.checkout(path, lock.get('nodes', {}).get(node['name']))
             requirements = path / 'requirements.txt'
             if requirements.exists() and requirements.stat().st_size:
@@ -153,8 +156,8 @@ def main():
     stage('6/7', 'Preparing optional audio tools')
     mark('STEP', 4, 'Audio tools')
     if not shutil.which('sox'):
+        sox_zip = root / 'amd/sox.zip'
         try:
-            sox_zip = root / 'amd/sox.zip'
             urllib.request.urlretrieve('https://downloads.sourceforge.net/project/sox/sox/14.4.2/sox-14.4.2-win32.zip', sox_zip)
             with zipfile.ZipFile(sox_zip) as archive:
                 for member in archive.infolist():
@@ -164,10 +167,12 @@ def main():
         except (OSError, ValueError, zipfile.BadZipFile) as error:
             print('Optional SoX installation failed:', error)
             mark('WARN', 'SoX could not be installed - it can be installed manually later')
+        finally:
+            sox_zip.unlink(missing_ok=True)
     stage('7/7', 'Checking the GPU bundle and creating EZi shortcuts')
     mark('STEP', 4, 'GPU check')
     # Node installers can ignore constraints; validate the backend again at the end.
-    data = receipt(py, arch, versions)
+    data = receipt(py, arch, versions, root=root)
     (root / 'amd/active-bundle.json').write_text(json.dumps(data, indent=2), encoding='utf-8')
     constraints(py, constraint)
     setup_constraint.unlink(missing_ok=True)
@@ -182,4 +187,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        mark('FATAL', 'Setup stopped with an error', str(error))
+        raise

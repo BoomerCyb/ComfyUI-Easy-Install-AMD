@@ -176,6 +176,12 @@ The combined AMD installer is GPL-3.0; original Easy Install components retain
 their MIT terms. Both notices are preserved in `LICENSE`. Downloaded models
 retain their own licenses. This AMD edition is independent of the upstream authors.
 
+### v0.1.36-amd (EZi 3.30.1 & Hardware Auto-Tuner) - 2026-11-28
+
+The AMD edition now includes Ivo's ComfyUI-Easy-Install 3.30.1: concurrent downloads show one pinned progress line per file at the bottom of the console, and the screenshot / screen-recorder crop selection reaches the bottom of the window and stays active when dragging outside the window.
+
+Also new in `0.1.36-amd`: empirical ROCm **Hardware Auto-Tuner** (`amd/autotune.py`) in the launcher, joined top-bar & run-bar controls (`ComfyUI-RunBar-AMD`), the **Lunar Hour** theme and **Lunar Hour Studios** (`WTiVo AMD`) hub, ROCm 10.1 `HIP_DEVICE_LIB_PATH` source-build support, and refreshed multi-arch `CuMesh 1.0.3+hip` + `WTiVo` prebuilt binaries.
+
 ### Integrated GPU hidden from ComfyUI - 2026-11-10
 
 On PCs with a Ryzen integrated GPU next to a Radeon card, ComfyUI now sees only the Radeon card. Comfy Kitchen turned its fast matrix-core paths off when any visible GPU lacked them, so the integrated GPU switched them off for the Radeon card too, and KitchenAttention could not start. If you set HIP_VISIBLE_DEVICES or --cuda-device yourself, your choice is kept.

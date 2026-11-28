@@ -37,15 +37,25 @@ def cleanup(root):
         except OSError:
             print('Retaining docs: it contains additional or changed files.')
     # Downloaded by the installer to set up portable Python and pip, and the installer window.
-    for name in ('python-bootstrap.zip','get-pip.py','Helper-CEI.ps1'):
+    for name in ('python-bootstrap.zip','get-pip.py','Helper-CEI.ps1','amd/sox.zip'):
         path = root/name
         if path.is_file() and not path.is_symlink():
             path.unlink()
     # Comes with a Download ZIP of the repository; not part of an installation.
-    attributes = root/'.gitattributes'
-    if (attributes.is_file() and not attributes.is_symlink() and not (root/'.git').exists()
-            and attributes.read_bytes().replace(b'\r\n',b'\n') == GITATTRIBUTES):
-        attributes.unlink()
+    if not (root/'.git').exists():
+        attributes = root/'.gitattributes'
+        if (attributes.is_file() and not attributes.is_symlink()
+                and attributes.read_bytes().replace(b'\r\n',b'\n') == GITATTRIBUTES):
+            attributes.unlink()
+        workflow = root/'.github/workflows/upstream-check.yml'
+        if workflow.is_file() and not workflow.is_symlink() and workflow.resolve().is_relative_to(root):
+            workflow.unlink()
+            for folder in (root/'.github/workflows', root/'.github'):
+                if folder.is_dir() and not folder.is_symlink():
+                    try:
+                        folder.rmdir()
+                    except OSError:
+                        pass
     helper = root/'Helper-CEI.zip'
     if helper.is_file() and not helper.is_symlink():
         with zipfile.ZipFile(helper) as archive:

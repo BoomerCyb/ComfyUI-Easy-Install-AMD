@@ -36,6 +36,13 @@ def write_constraints(base, target, lock):
     return len(extra)
 
 
+def _git_env():
+    env = os.environ.copy()
+    env.setdefault('GIT_TERMINAL_PROMPT', '0')
+    env.setdefault('GCM_INTERACTIVE', 'never')
+    return env
+
+
 def connect_history(path, remote='origin', ref=None):
     """Make a shallow clone able to fast-forward: fetch the remote ref with enough history to reach HEAD.
 
@@ -44,17 +51,23 @@ def connect_history(path, remote='origin', ref=None):
     back to just before HEAD's date; if that still does not connect, fetch the full history.
     Returns the fetched ref to fast-forward to (FETCH_HEAD), or None for a full clone.
     """
-    run = lambda *args, **kw: subprocess.run(['git', *args], cwd=path, capture_output=True, text=True, **kw)
+    env = _git_env()
+    run = lambda *args, **kw: subprocess.run(['git', *args], cwd=path, capture_output=True, text=True, env=env, **kw)
     if run('rev-parse', '--is-shallow-repository').stdout.strip() != 'true':
         return None
     if ref is None:  # the branch HEAD tracks, as `git pull` would use
         upstream = run('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').stdout.strip()
         remote, _, ref = upstream.partition('/') if upstream else (remote, '', 'HEAD')
-    when = int(run('log', '-1', '--format=%ct', 'HEAD').stdout.strip() or 0) - 7 * 86400
-    run('fetch', '--quiet', f'--shallow-since={when}', remote, ref)
+    ts_str = run('log', '-1', '--format=%ct', 'HEAD').stdout.strip()
+    if ts_str.isdigit():
+        when = max(0, int(ts_str) - 7 * 86400)
+        run('fetch', '--quiet', f'--shallow-since={when}', remote, ref)
     if run('merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD').returncode:
         print(f'{Path(path).name}: fetching the full history so the update can fast-forward', flush=True)
-        subprocess.run(['git', 'fetch', '--quiet', '--unshallow', remote, ref], cwd=path, check=True)
+        if run('rev-parse', '--is-shallow-repository').stdout.strip() == 'true':
+            subprocess.run(['git', 'fetch', '--quiet', '--unshallow', remote, ref], cwd=path, env=env, check=True)
+        else:
+            subprocess.run(['git', 'fetch', '--quiet', remote, ref], cwd=path, env=env, check=True)
     return 'FETCH_HEAD'
 
 
@@ -62,11 +75,12 @@ def checkout(path, commit):
     """Move a fresh shallow clone to the tested commit, keeping its branch so later updates fast-forward."""
     if not commit:
         return
-    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=path, capture_output=True, text=True).stdout.strip()
+    env = _git_env()
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=path, capture_output=True, text=True, env=env).stdout.strip()
     if head == commit:
         return
-    fetched = subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], cwd=path).returncode == 0
-    if not fetched or subprocess.run(['git', 'reset', '--hard', '--quiet', commit], cwd=path).returncode:
+    fetched = subprocess.run(['git', 'fetch', '--depth', '1', 'origin', commit], cwd=path, env=env).returncode == 0
+    if not fetched or subprocess.run(['git', 'reset', '--hard', '--quiet', commit], cwd=path, env=env).returncode:
         print(f'Tested commit {commit[:12]} of {Path(path).name} is unavailable; keeping the latest.', flush=True)
         return
     print(f'{Path(path).name}: tested commit {commit[:12]}', flush=True)

@@ -1,4 +1,4 @@
-APP_VERSION = "0.1.35-amd"
+APP_VERSION = "0.1.36-amd"
 
 import sys
 import os
@@ -86,6 +86,173 @@ def _popen_init_safe(self, *args, **kwargs):
     _popen_init(self, *args, **kwargs)
 
 _sp.Popen.__init__ = _popen_init_safe
+
+
+def _install_win_proactor_accept_guard():
+    if sys.platform != 'win32':
+        return
+    try:
+        import _overlapped
+        import socket as _sock_mod
+        import struct as _struct_mod
+        import asyncio.windows_events as _we
+    except Exception:
+        return
+    proactor_cls = getattr(_we, 'IocpProactor', None)
+    if proactor_cls is None or getattr(proactor_cls, '_winerror64_accept_guarded', False):
+        return
+    transient_winerrors = {64, 995, 1236, 10053, 10054}
+
+    def _resilient_accept(self, listener):
+        self._register_with_iocp(listener)
+        outer = self._loop.create_future()
+        state = {'inner': None, 'conn': None}
+
+        def _post_accept():
+            if outer.done() or self._loop.is_closed() or listener.fileno() == -1:
+                if not outer.done():
+                    outer.cancel()
+                return
+            conn = self._get_accept_socket(listener.family)
+            state['conn'] = conn
+            try:
+                ov = _overlapped.Overlapped(_we.NULL)
+                ov.AcceptEx(listener.fileno(), conn.fileno())
+            except OSError as exc:
+                conn.close()
+                if listener.fileno() != -1 and not self._loop.is_closed() and (
+                    isinstance(exc, (ConnectionResetError, ConnectionAbortedError))
+                    or getattr(exc, 'winerror', None) in transient_winerrors
+                ):
+                    self._loop.call_soon(_post_accept)
+                    return
+                if not outer.done():
+                    outer.set_exception(exc)
+                return
+
+            def finish_accept(trans, key, ov_inner):
+                ov_inner.getresult()
+                buf = _struct_mod.pack('@P', listener.fileno())
+                conn.setsockopt(_sock_mod.SOL_SOCKET, _overlapped.SO_UPDATE_ACCEPT_CONTEXT, buf)
+                conn.settimeout(listener.gettimeout())
+                return conn, conn.getpeername()
+
+            inner = self._register(ov, listener, finish_accept)
+            state['inner'] = inner
+            inner.add_done_callback(_on_inner_done)
+
+        def _on_inner_done(inner):
+            conn = state['conn']
+            if inner.cancelled():
+                if conn is not None:
+                    conn.close()
+                if not outer.done():
+                    outer.cancel()
+                return
+            exc = inner.exception()
+            if exc is not None:
+                if conn is not None:
+                    conn.close()
+                if (
+                    not outer.done()
+                    and not self._loop.is_closed()
+                    and listener.fileno() != -1
+                    and (
+                        isinstance(exc, (ConnectionResetError, ConnectionAbortedError))
+                        or getattr(exc, 'winerror', None) in transient_winerrors
+                    )
+                ):
+                    _post_accept()
+                    return
+                if not outer.done():
+                    outer.set_exception(exc)
+                return
+            res = inner.result()
+            if outer.done():
+                conn.close()
+            else:
+                outer.set_result(res)
+
+        def _on_outer_done(fut):
+            if fut.cancelled():
+                inner = state['inner']
+                if inner is not None and not inner.done():
+                    inner.cancel()
+                elif state['conn'] is not None:
+                    state['conn'].close()
+
+        outer.add_done_callback(_on_outer_done)
+        _post_accept()
+        return outer
+
+    proactor_cls._orig_accept = proactor_cls.accept
+    proactor_cls.accept = _resilient_accept
+    proactor_cls._winerror64_accept_guarded = True
+
+
+_install_win_proactor_accept_guard()
+
+
+def _is_local_tcp_port_listening(port):
+    """Passive OS TCP table check (iphlpapi GetTcpTable/GetTcp6Table) — never opens or aborts a socket on ComfyUI."""
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    if port <= 0 or port > 65535:
+        return False
+    if sys.platform == 'win32':
+        try:
+            import socket as _sock_mod
+            import struct as _struct_mod
+            from ctypes import wintypes as _wt
+            iphlpapi = ctypes.WinDLL('iphlpapi', use_last_error=True)
+            target_nbo = _sock_mod.htons(port)
+
+            size = _wt.ULONG(0)
+            res = iphlpapi.GetTcpTable(None, ctypes.byref(size), False)
+            if res in (0, 122) and size.value >= 4:
+                buf = (ctypes.c_ubyte * (size.value + 256))()
+                size.value = len(buf)
+                if iphlpapi.GetTcpTable(buf, ctypes.byref(size), False) == 0:
+                    raw = ctypes.string_at(buf, size.value)
+                    (n4,) = _struct_mod.unpack_from('<I', raw, 0)
+                    off = 4
+                    for _ in range(n4):
+                        if off + 20 > len(raw):
+                            break
+                        st, _, lport, _, _ = _struct_mod.unpack_from('<5I', raw, off)
+                        off += 20
+                        if st == 2 and (lport & 0xFFFF) == target_nbo:
+                            return True
+
+            if hasattr(iphlpapi, 'GetTcp6Table'):
+                size6 = _wt.ULONG(0)
+                res6 = iphlpapi.GetTcp6Table(None, ctypes.byref(size6), False)
+                if res6 in (0, 122) and size6.value >= 4:
+                    buf6 = (ctypes.c_ubyte * (size6.value + 512))()
+                    size6.value = len(buf6)
+                    if iphlpapi.GetTcp6Table(buf6, ctypes.byref(size6), False) == 0:
+                        raw6 = ctypes.string_at(buf6, size6.value)
+                        (n6,) = _struct_mod.unpack_from('<I', raw6, 0)
+                        off6 = 4
+                        for _ in range(n6):
+                            if off6 + 52 > len(raw6):
+                                break
+                            st6, lport6 = _struct_mod.unpack_from('<I20xI', raw6, off6)
+                            off6 += 52
+                            if st6 == 2 and (lport6 & 0xFFFF) == target_nbo:
+                                return True
+            return False
+        except Exception:
+            pass
+    import socket as _sock_mod
+    try:
+        with _sock_mod.socket(_sock_mod.AF_INET, _sock_mod.SOCK_STREAM) as s:
+            s.settimeout(0.5)
+            return s.connect_ex(('127.0.0.1', port)) == 0
+    except Exception:
+        return False
 
 try:
     import webview
@@ -675,6 +842,9 @@ def _ezi_local_ports():
         p = getattr(api_ref, '_proxy_port', None)
         if p:
             ports.add(int(p))
+        holder = getattr(api_ref, '_comfy_port_holder', None)
+        if holder and holder[0]:
+            ports.add(int(holder[0]))
     except Exception:
         pass
     return ports
@@ -905,10 +1075,20 @@ def _ezi_ext_open(uri):
         ref["ext_pending_url"] = uri
     ref["ext_active"] = True
     ext.Visible = True
+    try:
+        ext.BringToFront()
+        shell = ref.get("shell_webview")
+        if shell is not None:
+            shell.BringToFront()
+    except Exception:
+        pass
     fn = ref.get("apply_bounds")
     if fn:
         fn()
     try:
+        form = ref.get("winforms_form")
+        if form is not None:
+            form.Activate()
         ext.Focus()
     except Exception:
         pass
@@ -961,6 +1141,12 @@ def _ezi_download_with_progress(url, dest_path, println=None, label=None, header
     downloaded = 0
     start = time.time()
     last_print = 0.0
+    owner = getattr(println, '__self__', None)
+    dl_set = getattr(owner, '_dl_set', None)
+    dl_done = getattr(owner, '_dl_done', None)
+    if not (dl_set and dl_done):
+        dl_set = dl_done = None
+    dl_key = object()
 
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=(_comfy_ssl() if url.startswith("https://127.0.0.1") else None)) as resp:
@@ -996,7 +1182,10 @@ def _ezi_download_with_progress(url, dest_path, println=None, label=None, header
                                         f"[{speed_txt}, ETA {int(eta)}s]")
                             else:
                                 line = f"Downloading {name}: {_ezi_format_bytes(downloaded)} [{speed_txt}]"
-                            println(line + "\r")
+                            if dl_set:
+                                dl_set(dl_key, line)
+                            else:
+                                println(line + "\r")
 
             if println:
                 elapsed = max(time.time() - start, 0.001)
@@ -1007,11 +1196,19 @@ def _ezi_download_with_progress(url, dest_path, println=None, label=None, header
                             f"{_ezi_format_bytes(downloaded)}/{_ezi_format_bytes(total)} [{speed_txt}]")
                 else:
                     line = f"Downloading {name}: {_ezi_format_bytes(downloaded)} [{speed_txt}]"
-                println(line + "\n")
+                if dl_done:
+                    dl_done(dl_key, line)
+                else:
+                    println(line + "\n")
 
         os.replace(tmp_path, dest_path)
         return dest_path
     except Exception:
+        if dl_done:
+            try:
+                dl_done(dl_key)
+            except Exception:
+                pass
         try:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
@@ -1198,7 +1395,7 @@ EZI_RELEASES_REPO = "BoomerCyb/ComfyUI-Easy-Install-AMD"
 # Ivo's original ComfyUI-Easy-Install, and the release of it this AMD edition is built on
 # (tools/sync_upstream.py sets it). A newer one there is shown as a notice, not installed.
 UPSTREAM_REPO = "Tavris1/ComfyUI-Easy-Install"
-UPSTREAM_VERSION = "3.30.0"
+UPSTREAM_VERSION = "3.30.1"
 
 
 def _ezi_version_key(version):
@@ -1320,8 +1517,24 @@ _ATTN_BAT_FLAGS = {
 }
 
 
+def _autotune_profile_flags():
+    try:
+        prof_path = os.path.join(CURRENT_SCRIPT_DIR, 'autotune_profile.json')
+        if os.path.isfile(prof_path):
+            with open(prof_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return data.get('attention_flag'), data.get('triton_flag')
+    except Exception:
+        pass
+    return None, None
+
+
 def _required_attn_flag(bat_path):
-    return _ATTN_BAT_FLAGS.get(os.path.basename(bat_path or '').lower())
+    base = os.path.basename(bat_path or '').lower()
+    if base == 'start comfyui auto-tuned.bat':
+        attn_f, _ = _autotune_profile_flags()
+        return attn_f
+    return _ATTN_BAT_FLAGS.get(base)
 
 
 def _ensure_attention_flags():
@@ -1970,6 +2183,7 @@ UPDATE_CHECK_INTERVAL = 6 * 3600
 
 BAT_NAMES = (
     'Start ComfyUI.bat',
+    'Start ComfyUI Auto-Tuned.bat',
     'Start ComfyUI SageAttention.bat',
     'Start ComfyUI FlashAttention.bat',
     'Start ComfyUI KitchenAttention.bat',
@@ -2444,9 +2658,6 @@ def _get_comfy_theme_css_vars():
                     accent = link_color
                     accent_lum = link_lum
 
-        # AMD edition uses red shell accents while retaining the canvas palette.
-        accent = '#f05a5a'
-        accent_lum = _hex_luminance(accent)
         if accent_lum >= 0.18:
             accent_bg       = _blend(accent, '#000000', 0.60)
             accent_bg_hover = _blend(accent, '#000000', 0.45)
@@ -2747,7 +2958,7 @@ def _parse_theme_names():
             return names
     except (AttributeError, IndexError):
         pass
-    return ("dark", "aurora", "amd", "pixaroma", "light", "comfyui")
+    return ("dark", "aurora", "amd", "lunar_hour", "pixaroma", "light", "comfyui")
 
 EZI_THEME_NAMES = _parse_theme_names()
 LAUNCHER_THEME_NAMES = EZI_THEME_NAMES + ("follow",)
@@ -2839,7 +3050,7 @@ _CONSOLE_ICON_SVG = (
     '</svg>')
 
 _CONSOLE_PAGE_BODY = r"""<body>
-<div id="bar"><button id="attach-btn" tabindex="-1" data-tip="Attach console back to the ComfyUI-EZi window"
+<div id="bar"><div id="left-group"><button id="attach-btn" tabindex="-1" data-tip="Attach console back to the ComfyUI-EZi window"
   onmousedown="event.preventDefault()" onclick="attachConsole()">__ICON__</button><div id="menu-wrap"><button id="menu-btn"
   tabindex="-1" data-tip="Console options" onmousedown="event.preventDefault()"
   onclick="toggleSelMenu(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -2872,8 +3083,8 @@ _CONSOLE_PAGE_BODY = r"""<body>
   data-tip="Current text size">100%</span><button type="button" class="sm-zb" data-tip="Increase text size (Ctrl and +)"
   onmousedown="event.preventDefault()" onclick="__eziStepTermFont(1)">+</button><button type="button" class="sm-zb sm-zreset"
   data-tip="Reset text size to 100% (Ctrl and 0)" onmousedown="event.preventDefault()"
-  onclick="__eziResetTermFont()">Reset</button></div></div></div><div id="cap-wrap"
-  style="margin-left:auto;display:flex;align-items:center;gap:8px;height:32px;"><div id="out-btn-wrap"><button id="out-btn"
+  onclick="__eziResetTermFont()">Reset</button></div></div></div></div><div id="cap-wrap"
+  style="margin-left:auto;display:flex;align-items:center;gap:8px;height:32px;"><div id="right-group"><div id="out-btn-wrap"><button id="out-btn"
   tabindex="-1" onmousedown="event.preventDefault()" onclick="toggleOutDropdown(event)" title="Folders"><svg class="btn-icon"
   viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
   aria-hidden="true" focusable="false"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2"/>
@@ -2894,9 +3105,9 @@ _CONSOLE_PAGE_BODY = r"""<body>
   onclick="startCrop('screenshot')"><img class="btn-icon"
   src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/1f4f7.svg"> Screenshot</div><div class="scr-drop-item"
   onclick="startCrop('video')"><img class="btn-icon"
-  src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/1f3a5.svg"> Record Video</div></div></div><div id="rec-indicator"
-  style="display:none"></div><button id="settings-btn" tabindex="-1" title="Easy menu" onmousedown="event.preventDefault()"
-  onclick="openEasyMenu()">&#x2630;</button></div></div>
+  src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/1f3a5.svg"> Record Video</div></div></div><button id="settings-btn" tabindex="-1" title="Easy menu" onmousedown="event.preventDefault()"
+  onclick="openEasyMenu()">&#x2630;</button></div><div id="rec-indicator"
+  style="display:none"></div></div></div>
 <div id="modal-overlay"><div id="modal-box"><div id="modal-icon"></div><div id="modal-title"></div><div id="modal-msg"></div><div
   id="modal-btns"></div></div></div>
 <div id="crop-overlay"><div id="crop-shade-t"></div><div id="crop-shade-b"></div><div id="crop-shade-l"></div><div
@@ -2916,10 +3127,11 @@ window.__eziZoomKind = 'detached';
 __EMU__
 function applyTheme(theme, vars) {
   var root = document.documentElement;
-  root.classList.remove('theme-pixaroma', 'theme-light', 'theme-comfyui', 'theme-aurora', 'theme-amd');
+  root.classList.remove('theme-pixaroma', 'theme-light', 'theme-comfyui', 'theme-aurora', 'theme-amd', 'theme-lunar-hour');
   if (theme === 'pixaroma') root.classList.add('theme-pixaroma');
   else if (theme === 'aurora') root.classList.add('theme-aurora');
   else if (theme === 'amd') root.classList.add('theme-amd');
+  else if (theme === 'lunar_hour') root.classList.add('theme-lunar-hour');
   else if (theme === 'light') root.classList.add('theme-light');
   else if (theme === 'comfyui') {
     if (!vars && typeof eziSettings !== 'undefined') vars = eziSettings.comfyThemeVars;
@@ -3076,7 +3288,7 @@ function screenshotFull(fullW, fullH) {
   var w = fullW || window.innerWidth;
   var h = fullH || window.innerHeight;
   if (_cropMode === 'video') {
-    pywebview.api.console_start_recording(0, 0, w, h, _recFps);
+    pywebview.api.console_start_recording(0, 0, w, h, _recFps).catch(function() { _cropPending = false; });
   } else {
     pywebview.api.console_screenshot(0, 0, w, h).finally(function() { _cropPending = false; });
   }
@@ -3104,29 +3316,37 @@ function updateShades(x, y, w, h) {
   shadeL.style.cssText = 'top:' + y + 'px;left:0;width:' + x + 'px;height:' + h + 'px;';
   shadeR.style.cssText = 'top:' + y + 'px;left:' + (x + w) + 'px;right:0;height:' + h + 'px;';
 }
-overlay.addEventListener('mousedown', function(e) {
-  if (e.target !== overlay) return;
-  cropStart = { x: e.clientX, y: Math.max(e.clientY, OVERLAY_TOP) };
+function _cropPt(e) {
+  return {
+    x: Math.min(Math.max(e.clientX, 0), window.innerWidth),
+    y: Math.min(Math.max(e.clientY, OVERLAY_TOP), window.innerHeight)
+  };
+}
+overlay.addEventListener('pointerdown', function(e) {
+  if (e.target !== overlay || e.button !== 0) return;
+  cropStart = _cropPt(e);
+  try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
   shadeT.style.cssText = shadeB.style.cssText = shadeL.style.cssText = shadeR.style.cssText = '';
   document.getElementById('crop-hint').style.display = 'none';
 });
-overlay.addEventListener('mousemove', function(e) {
+overlay.addEventListener('pointermove', function(e) {
   if (!cropStart) return;
-  var rawY = Math.max(e.clientY, OVERLAY_TOP);
-  var x = Math.min(e.clientX, cropStart.x);
-  var y = Math.min(rawY, cropStart.y);
-  var w = Math.abs(e.clientX - cropStart.x);
-  var h = Math.abs(rawY - cropStart.y);
+  var p = _cropPt(e);
+  var x = Math.min(p.x, cropStart.x);
+  var y = Math.min(p.y, cropStart.y);
+  var w = Math.abs(p.x - cropStart.x);
+  var h = Math.abs(p.y - cropStart.y);
   cropSel.style.cssText = 'left:' + x + 'px;top:' + (y - OVERLAY_TOP) + 'px;width:' + w + 'px;height:' + h + 'px;';
   updateShades(x, y - OVERLAY_TOP, w, h);
 });
-overlay.addEventListener('mouseup', function(e) {
+overlay.addEventListener('pointerup', function(e) {
   if (!cropStart) return;
-  var rawY = Math.max(e.clientY, OVERLAY_TOP);
-  var x = Math.min(e.clientX, cropStart.x);
-  var y = Math.min(rawY, cropStart.y);
-  var w = Math.abs(e.clientX - cropStart.x);
-  var h = Math.abs(rawY - cropStart.y);
+  try { overlay.releasePointerCapture(e.pointerId); } catch (_) {}
+  var p = _cropPt(e);
+  var x = Math.min(p.x, cropStart.x);
+  var y = Math.min(p.y, cropStart.y);
+  var w = Math.abs(p.x - cropStart.x);
+  var h = Math.abs(p.y - cropStart.y);
   cropStart = null;
   var fullW = window.innerWidth, fullH = window.innerHeight;
   overlay.classList.remove('active');
@@ -3134,7 +3354,7 @@ overlay.addEventListener('mouseup', function(e) {
   _cropPending = true;
   if (w > 5 && h > 5) {
     if (_cropMode === 'video') {
-      pywebview.api.console_start_recording(Math.round(x), Math.round(y), Math.round(w), Math.round(h), _recFps);
+      pywebview.api.console_start_recording(Math.round(x), Math.round(y), Math.round(w), Math.round(h), _recFps).catch(function() { _cropPending = false; });
     } else {
       pywebview.api.console_screenshot(Math.round(x), Math.round(y), Math.round(w), Math.round(h)).finally(function() { _cropPending = false; });
     }
@@ -3201,7 +3421,7 @@ def _get_console_html(settings=None):
                               .replace('__SEARCHBAR__', searchbar)
                               .replace('__INIT__', init)
                               .replace('__EMU__', emu))
-    adv_css = '<style>#attach-btn{display:none!important}</style>' if ADV_CONSOLE else ''
+    adv_css = '<style>#attach-btn{display:none!important}#left-group>#menu-wrap>#menu-btn{margin-left:0!important;border-radius:4px!important;border-left-color:var(--accent)!important}</style>' if ADV_CONSOLE else ''
     return head + adv_css + '</head>\n' + body
 
 async def make_proxy_app(comfy_port_holder, storage_holder, settings_holder=None, api_holder=None):
@@ -3279,6 +3499,46 @@ async def make_proxy_app(comfy_port_holder, storage_holder, settings_holder=None
                 await ws_server.close()
             return ws_server
 
+        if 'text/event-stream' in request.headers.get('Accept', '').lower():
+            sse = None
+            try:
+                fwd_hd = {k: v for k, v in request.headers.items() if k.lower() not in ('content-encoding', 'transfer-encoding', 'host', 'origin')}
+                fwd_hd['Host'] = comfy_host
+                fwd_hd['Accept-Encoding'] = 'identity'
+                origin = request.headers.get('Origin')
+                if origin is not None:
+                    fwd_hd['Origin'] = f"{up_scheme}://{comfy_host}" if origin == f"http://{request.host}" else origin
+                req_body = await request.read() if request.can_read_body else None
+                async with ClientSession(timeout=ClientTimeout(total=None, sock_connect=10)) as session:
+                    async with session.request(request.method, f"{up_scheme}://{comfy_host}{path_qs}", headers=fwd_hd, data=req_body, allow_redirects=False, ssl=up_ssl) as resp:
+                        ctype = resp.headers.get('Content-Type', '')
+                        if 'text/event-stream' not in ctype.lower():
+                            body = await resp.read()
+                            resp_hd = {k: v for k, v in resp.headers.items() if k.lower() not in ('content-encoding', 'transfer-encoding', 'content-length')}
+                            return web.Response(body=body, status=resp.status, headers=resp_hd)
+                        sse = web.StreamResponse(
+                            status=resp.status,
+                            headers={
+                                'Content-Type': ctype or 'text/event-stream',
+                                'Cache-Control': 'no-cache',
+                                'Connection': 'keep-alive',
+                                'X-Accel-Buffering': 'no',
+                            },
+                        )
+                        await sse.prepare(request)
+                        async for chunk in resp.content.iter_any():
+                            if chunk:
+                                await sse.write(chunk)
+                        return sse
+            except (ConnectionResetError, OSError, asyncio.CancelledError):
+                if sse is not None and sse.prepared:
+                    return sse
+                return web.Response(status=204)
+            except Exception:
+                if sse is not None and sse.prepared:
+                    return sse
+                return web.Response(status=502)
+
         try:
             async with ClientSession(timeout=ClientTimeout(total=120)) as session:
                 fwd_hd = {k:v for k,v in request.headers.items() if k.lower() not in ('content-encoding','transfer-encoding','host','origin')}
@@ -3323,8 +3583,7 @@ async def make_proxy_app(comfy_port_holder, storage_holder, settings_holder=None
 
         try {{
             var data = {data_str};
-            if (data && data.ls && Object.keys(data.ls).length && !sessionStorage.getItem('__ezi_restored')) {{
-                localStorage.clear();
+            if (data && data.ls && Object.keys(data.ls).length && !sessionStorage.getItem('__ezi_restored') && localStorage.length === 0) {{
                 Object.keys(data.ls).forEach(function(k) {{ try {{ localStorage.setItem(k, data.ls[k]); }} catch(e) {{}} }});
             }}
             sessionStorage.setItem('__ezi_restored', '1');
@@ -3982,7 +4241,7 @@ class Api:
         try:
             html = SHELL_HTML
             pre = html[html.index('const EZI_THEME_LIST'):html.index('function applyTheme(theme)')]
-            modal = html[html.index('function showModal('):html.index('function show_close_confirm()')]
+            modal = html[html.index('function showModal('):html.index('function show_close_confirm(')]
             body = html[html.index('let _settingsOpenId = 0;'):html.index('function set_dot_ready()')]
             return (pre + _EASY_MENU_SHIM + modal + body).replace("{EZI_VERSION}", APP_VERSION)
         except Exception:
@@ -4013,11 +4272,6 @@ class Api:
                     for dist in distributions(path=[str(site)])}
         comfy = Path(ROOT_DIR) / 'ComfyUI'
         addon = comfy / 'custom_nodes/ComfyUI-Nunchaku-AMD'
-        linked = comfy / 'extra_model_paths.yaml'
-        try:
-            models_linked = linked.is_file() and 'base_path:' in linked.read_text(encoding='utf-8-sig')
-        except OSError:
-            models_linked = False
         status = {
             # Keys are the add-on file names in lower case (the Add-Ons tab matches on them).
             'flashattention amd.bat': 'flash-attn' in packages and bool({'aiter','amd-aiter'} & packages),
@@ -4249,6 +4503,7 @@ class Api:
         self._out_buf, self._out_lock = [], threading.Lock()
         self._columns = 120
         self._last_ch = '\n'
+        self._dl_rows, self._dl_drawn, self._dl_pty = {}, None, False
         self._console_win, self._console_hwnd = None, None
         self._console_allow_close, self._console_geo_timer = False, None
         self._pump_lock = threading.Lock()
@@ -4772,24 +5027,17 @@ class Api:
 
         if port and started_own_proc:
             for i in range(80):
-                try:
-                    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                        s.settimeout(0.2)
-                        if s.connect_ex(('127.0.0.1', port)) != 0:
-                            break
-                except Exception:
+                if not _is_local_tcp_port_listening(port):
                     break
                 if i > 0 and i % 5 == 0:
                     self._kill_port_owner(port)
                 time.sleep(0.1)
 
     def _port_monitor(self):
-        import urllib.request as _ur
-
         def _http_alive(port, timeout=5):
             try:
-                r = _comfy_urlopen(f'{_comfy_origin(port)}/system_stats', timeout=timeout)
-                return r.status == 200
+                with _comfy_urlopen(f'{_comfy_origin(port)}/system_stats', timeout=timeout) as r:
+                    return (getattr(r, 'status', None) or r.getcode()) == 200
             except Exception:
                 return False
 
@@ -4811,13 +5059,7 @@ class Api:
             port = self._comfy_port_holder[0]
             if not port:
                 continue
-            sock_up = False
-            try:
-                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                    s.settimeout(0.5)
-                    sock_up = s.connect_ex(('127.0.0.1', port)) == 0
-            except Exception:
-                pass
+            sock_up = _is_local_tcp_port_listening(port)
             if sock_up:
                 down_since = 0
                 if self._restarting:
@@ -4988,7 +5230,7 @@ class Api:
                 if quiet and self._ezi_last_state == (display, False):
                     return
                 self._ezi_last_state = (display, False)
-                self._println(f'[95mEasy-Install update available: v{APP_VERSION} -> {display}[0m')
+                self._println(f'\033[95mEasy-Install update available: v{APP_VERSION} -> {display}\033[0m')
                 self._safe_eval(f"show_ezi_update({json.dumps(display)})")
             elif not quiet:
                 self._println(f'\033[92mEasy-Install is up to date (v{APP_VERSION}, latest is v{tag})\033[0m')
@@ -5069,11 +5311,7 @@ class Api:
         return output_dir if os.path.isdir(output_dir) else None
 
     def get_system_info(self):
-        import shutil
         from concurrent.futures import ThreadPoolExecutor
-
-        def _ps(cmd, timeout=8):
-            raise RuntimeError('Obsolete system information query')
 
         def _get_python():
             try:
@@ -5213,8 +5451,6 @@ class Api:
         return info
 
     def get_cache_sizes(self):
-        import shutil
-
         def _dir_size_mb(path):
             total = 0
             try:
@@ -5738,16 +5974,40 @@ class Api:
         if not os.path.exists(bat):
             self._safe_eval(f"show_update_missing({json.dumps(os.path.dirname(bat))}, {json.dumps(os.path.basename(bat))})")
             return
-        if os.path.basename(bat) == 'Easy-Models-Linker.bat':
+        bname = os.path.basename(bat)
+        bname_low = bname.lower()
+        if bname_low == 'easy-models-linker.bat':
             self._start_operation(self._do_models_linker)
             return
-        if os.path.basename(bat) == 'Easy-model2GGUF.bat':
+        if bname_low == 'easy-model2gguf.bat':
             self._kill_running_proc()
+            self._safe_eval("switchToConsole('Stopped')")
             subprocess.Popen(['cmd.exe', '/c', bat], cwd=ROOT_DIR, creationflags=subprocess.CREATE_NEW_CONSOLE)
             return
-        if os.path.basename(bat) in ('ROCm Bundle Manager.bat', 'Latest AMD Nightly.bat'):
+        if bname_low == 'long-paths-enabler.bat':
+            def _run_longpaths():
+                try:
+                    r = subprocess.run(
+                        [self.PY_EXE, os.path.join(ROOT_DIR, 'amd', 'windows_tools.py'), 'longpaths'],
+                        cwd=ROOT_DIR, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                        encoding='utf-8', errors='replace', creationflags=self._NO_WIN,
+                    )
+                    out = (r.stdout or '').strip()
+                    if out:
+                        self._println(out)
+                except Exception as exc:
+                    self._println(f'\033[91mLong Paths Enabler failed: {exc}\033[0m')
+            threading.Thread(target=_run_longpaths, daemon=True).start()
+            return
+        if bname_low == 'nunchaku - rx 9070 xt.bat':
+            self._kill_running_proc()
+            self._safe_eval("switchToConsole('Stopped')")
+            subprocess.Popen(['cmd.exe', '/c', bat], cwd=ROOT_DIR, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            self._println('Nunchaku installer opened in a separate console window so you can choose model sets. Click ComfyUI \u25B6 or Restart when finished.')
+            return
+        if bname_low in ('rocm bundle manager.bat', 'latest amd nightly.bat'):
             command = ['cmd.exe', '/c', os.path.join(ROOT_DIR, 'amd', 'bundle-menu.bat')]
-            if os.path.basename(bat) == 'Latest AMD Nightly.bat':
+            if bname_low == 'latest amd nightly.bat':
                 command.append('--latest')
             subprocess.Popen(command, cwd=ROOT_DIR, creationflags=subprocess.CREATE_NEW_CONSOLE)
             self._println('Bundle manager opened. ComfyUI remains running while you choose or prepare a bundle. Close EZi Desktop only when prompted to activate it.')
@@ -5940,7 +6200,10 @@ class Api:
 
     def browse_for_exe(self):
         try:
-            result = self._window.create_file_dialog(
+            win = self._console_win or self._window
+            if win is None:
+                return None
+            result = win.create_file_dialog(
                 webview.OPEN_DIALOG,
                 allow_multiple=False,
                 file_types=('Executable files (*.exe)', 'All files (*.*)')
@@ -5953,7 +6216,10 @@ class Api:
 
     def browse_for_folder(self):
         try:
-            result = self._window.create_file_dialog(
+            win = self._console_win or self._window
+            if win is None:
+                return None
+            result = win.create_file_dialog(
                 webview.FOLDER_DIALOG,
                 allow_multiple=False
             )
@@ -5965,7 +6231,10 @@ class Api:
 
     def browse_for_image(self):
         try:
-            result = self._window.create_file_dialog(
+            win = self._console_win or self._window
+            if win is None:
+                return None
+            result = win.create_file_dialog(
                 webview.OPEN_DIALOG,
                 allow_multiple=False,
                 file_types=('Image files (*.png;*.jpg;*.jpeg;*.webp;*.svg)', 'All files (*.*)')
@@ -6139,7 +6408,12 @@ class Api:
                 pre_script = tokens[:script_idx + 1]
                 post_script = tokens[script_idx + 1:]
                 _req_attn = _required_attn_flag(bat_path)
+                _req_triton = None
+                if os.path.basename(bat_path).lower() == 'start comfyui auto-tuned.bat':
+                    _, _req_triton = _autotune_profile_flags()
                 _mflag = (MANAGED_FLAG | {_req_attn}) if _req_attn else MANAGED_FLAG
+                if _req_triton:
+                    _mflag = _mflag | {_req_triton}
                 kept_managed = []
                 k = 0
                 while k < len(post_script):
@@ -6159,6 +6433,8 @@ class Api:
                 
                 if '--windows-standalone-build' not in kept_managed:
                     kept_managed.append('--windows-standalone-build')
+                if _req_triton and _req_triton not in kept_managed:
+                    kept_managed.append(_req_triton)
                 if _req_attn and _req_attn not in kept_managed:
                     kept_managed.append(_req_attn)
 
@@ -6179,7 +6455,9 @@ class Api:
                         _i2 += 1
                 _managed_all = MANAGED_WITH_VAL | _mflag
                 if _req_attn:
-                    _managed_all = _managed_all | set(_ATTN_BAT_FLAGS.values())
+                    _managed_all = _managed_all | set(_ATTN_BAT_FLAGS.values()) | {'--use-pytorch-cross-attention'}
+                if _req_triton:
+                    _managed_all = _managed_all | {'--enable-triton-backend', '--disable-triton-backend'}
                 _seen_flags = set()
                 _deduped = []
                 for _flag, _val in reversed(_parsed):
@@ -7295,7 +7573,12 @@ class Api:
             if not isinstance(data, dict) or not data:
                 return
             if "showTooltips" in data:
-                self._settings["show_tooltips"] = bool(data["showTooltips"])
+                tips_val = bool(data["showTooltips"])
+                self._settings["show_tooltips"] = tips_val
+                self._safe_eval(
+                    f"if (typeof eziSettings !== 'undefined') eziSettings.showTooltips = {json.dumps(tips_val)};"
+                    f"if (typeof applyTooltips === 'function') applyTooltips({json.dumps(tips_val)});"
+                )
                 self._console_push_tooltips()
             if "extPagesInside" in data:
                 self._settings["ext_pages_inside"] = bool(data["extPagesInside"])
@@ -7304,7 +7587,13 @@ class Api:
             if "customFileBrowser" in data:
                 self._settings["custom_file_browser"] = str(data["customFileBrowser"]).strip()
             if "theme" in data and data["theme"] in EZI_THEME_NAMES:
-                self._settings["theme"] = data["theme"]
+                theme_val = data["theme"]
+                self._settings["theme"] = theme_val
+                vars_val = _get_comfy_theme_css_vars() if theme_val == "comfyui" else {}
+                self._safe_eval(
+                    f"if (typeof eziSettings !== 'undefined') {{ eziSettings.theme = {json.dumps(theme_val)}; eziSettings.comfyThemeVars = {json.dumps(vars_val)}; }}"
+                    f"if (typeof applyTheme === 'function') applyTheme({json.dumps(theme_val)});"
+                )
                 self._console_push_theme()
             if "launcherTheme" in data and data["launcherTheme"] in LAUNCHER_THEME_NAMES:
                 self._settings["launcher_theme"] = data["launcherTheme"]
@@ -7856,10 +8145,6 @@ class Api:
                 for arg_name, path_val in env_dirs.items():
                     extra_args.extend([arg_name, path_val])
 
-            final_args = py_flags + [main_path] + extra_args
-            if not ADV_CONSOLE:
-                final_args.append("--disable-auto-launch")
-
             target_port = self._comfy_port_holder[0]
             for arg_i, arg_v in enumerate(extra_args):
                 if arg_v == '--port' and arg_i + 1 < len(extra_args):
@@ -7867,18 +8152,7 @@ class Api:
                     except ValueError: pass
 
             def _port_busy(port):
-                try:
-                    result = subprocess.run(
-                        ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-                         f'if (Get-NetTCPConnection -LocalPort {port} -State Listen '
-                         f'-ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}'],
-                        capture_output=True, stdin=subprocess.DEVNULL, timeout=5, creationflags=0x08000000
-                    )
-                    return result.stdout.decode().strip() == '1'
-                except Exception:
-                    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as _s:
-                        _s.settimeout(0.5)
-                        return _s.connect_ex(('127.0.0.1', port)) == 0
+                return _is_local_tcp_port_listening(port)
 
             if _port_busy(target_port):
                 self._println(
@@ -7903,7 +8177,12 @@ class Api:
                 sys.path.insert(0, os.path.join(ROOT_DIR, 'amd'))
             from runtime import configure, startup_args
             run_env, gpu_arch = configure(ROOT_DIR, run_env)
-            final_args = py_flags + [main_path] + startup_args(gpu_arch, extra_args) + ["--disable-auto-launch"]
+            tail_launch = (
+                []
+                if ("--auto-launch" in extra_args or "--disable-auto-launch" in extra_args)
+                else (["--auto-launch"] if ADV_CONSOLE else ["--disable-auto-launch"])
+            )
+            final_args = py_flags + [main_path] + startup_args(gpu_arch, extra_args) + tail_launch
             cmd_display = os.path.relpath(self.PY_EXE, ROOT_DIR) + ' ' + ' '.join(final_args)
             self._println('\033[2m' + cmd_display + '\033[0m\n')
             try:
@@ -7983,10 +8262,10 @@ class Api:
                     self._comfy_port_holder[0] = detected_port
                     self._safe_eval("set_dot_ready()")
                     def _wait_and_load(port, proxy_port):
-                        import urllib.request as _ur
                         for _ in range(40):
                             try:
-                                _comfy_urlopen(f'{_comfy_origin(port)}/system_stats', timeout=5)
+                                with _comfy_urlopen(f'{_comfy_origin(port)}/system_stats', timeout=5):
+                                    pass
                                 self._navigate_comfy_webview(f'http://127.0.0.1:{proxy_port}/')
                                 return
                             except Exception:
@@ -8017,11 +8296,46 @@ class Api:
                 self._safe_eval("switchToConsole('Stopped')")
         except Exception as e: self._println(f"Error: {str(e)}")
 
+    def _dl_erase(self):
+        if self._dl_drawn is None:
+            return
+        down = '' if self._dl_drawn else '\x1b[1B'
+        self._out_buf.append('\x1b[s' + down + '\r\x1b[J\x1b[u')
+        self._dl_drawn = None
+
+    def _dl_draw(self):
+        if not self._dl_rows or self._dl_pty:
+            return
+        same = self._last_ch == '\n'
+        lead = '' if same else '\r\n'
+        body = '\r\n'.join('\r\x1b[2K\x1b[0m' + t for t in self._dl_rows.values())
+        self._out_buf.append('\x1b[s' + lead + body + '\x1b[0m\x1b[u')
+        self._dl_drawn = same
+
+    def _dl_set(self, key, text):
+        with self._out_lock:
+            self._dl_erase()
+            self._dl_rows[key] = text
+            self._dl_draw()
+
+    def _dl_done(self, key, text=None):
+        with self._out_lock:
+            self._dl_erase()
+            self._dl_rows.pop(key, None)
+            if text:
+                if self._last_ch != '\n':
+                    self._sink('\n')
+                self._sink(text + '\n')
+            else:
+                self._dl_draw()
+
     def _sink(self, text):
         if not text:
             return
+        self._dl_erase()
         self._last_ch = text[-1]
         self._out_buf.append(text)
+        self._dl_draw()
 
     def _print(self, text):
         if not text:
@@ -8042,7 +8356,13 @@ class Api:
 
     def _ctl(self, seq):
         with self._out_lock:
+            self._dl_erase()
+            if 'ezi-pty;start' in seq:
+                self._dl_pty = True
+            elif 'ezi-pty;end' in seq:
+                self._dl_pty = False
             self._out_buf.append(seq)
+            self._dl_draw()
 
     def _console_pump(self):
         CHUNK = 262144

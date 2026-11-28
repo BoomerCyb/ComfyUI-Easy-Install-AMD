@@ -1,17 +1,19 @@
 import argparse
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
 import sys
 
 from bundles import AITER, FLASH, SAGE, SAGE_RDNA4, TRITON, pip, constraints
-from runtime import architecture
+from runtime import architecture, rocm_env
 from node_requirements import install_requirements
 from install_wtivo_group import local_changes, node_installer
 from offline_preview import install as install_offline_preview
 from install_lock import connect_history
+from self_update import sync_bundled_extensions
 
 # Nodes whose GitHub account was deleted: anyone could take the name over, so updates
 # stop pulling from it (the remote is removed; the installed node keeps working).
@@ -98,8 +100,41 @@ def update_nodes(custom_nodes):
         raise RuntimeError('Node updates failed for: ' + ', '.join(failed))
 
 
+def _update_comfyui_checkout(comfy, stable=False):
+    origin = subprocess.check_output(['git', 'remote', 'get-url', 'origin'], cwd=comfy, text=True).strip().removesuffix('.git').rstrip('/')
+    if origin != 'https://github.com/Comfy-Org/ComfyUI':
+        raise RuntimeError('ComfyUI origin is not official Comfy-Org/ComfyUI; use a fresh installation folder')
+    if local_changes(comfy):
+        raise RuntimeError('Local source changes found in ComfyUI; commit or stash them before updating.')
+    if stable:
+        subprocess.run(['git', 'fetch', '--tags', '--force', '--quiet', 'origin'], cwd=comfy, check=True)
+        tags = subprocess.check_output(['git', 'tag', '-l', 'v[0-9]*', '--sort=-v:refname'], cwd=comfy, text=True).splitlines()
+        stable_tags = [t.strip() for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+', t.strip())]
+        if stable_tags:
+            latest_tag = stable_tags[0]
+            if subprocess.run(['git', 'merge-base', '--is-ancestor', latest_tag, 'HEAD'], cwd=comfy).returncode == 0:
+                print(f'ComfyUI already includes the latest stable release ({latest_tag}).', flush=True)
+                return
+            ref = f'refs/tags/{latest_tag}'
+            if connect_history(comfy, 'origin', ref):
+                if subprocess.run(['git', 'merge', '--ff-only', 'FETCH_HEAD'], cwd=comfy).returncode != 0:
+                    subprocess.run(['git', 'reset', '--hard', 'FETCH_HEAD'], cwd=comfy, check=True)
+            else:
+                if subprocess.run(['git', 'merge', '--ff-only', latest_tag], cwd=comfy).returncode != 0:
+                    subprocess.run(['git', 'reset', '--hard', latest_tag], cwd=comfy, check=True)
+            print(f'Updated ComfyUI to stable release {latest_tag}.', flush=True)
+            return
+    if connect_history(comfy, 'origin', 'master'):  # shallow install: fast-forward to what was just fetched
+        subprocess.run(['git', 'merge', '--ff-only', 'FETCH_HEAD'], cwd=comfy, check=True)
+    else:
+        subprocess.run(['git', 'pull', '--ff-only', 'origin', 'master'], cwd=comfy, check=True)
+
+
 def main(action):
     root = Path(__file__).resolve().parent.parent
+    os.environ.setdefault('GIT_TERMINAL_PROMPT', '0')
+    os.environ.setdefault('GCM_INTERACTIVE', 'never')
+    os.environ.update(rocm_env(root, py=Path(sys.executable)))
     os.environ['PIP_CONSTRAINT'] = str(root / 'amd/amd-constraints.txt')
     os.environ['UV_CONSTRAINT'] = os.environ['PIP_CONSTRAINT']
     if action in ('triton', 'sage', 'flash'):
@@ -111,29 +146,22 @@ def main(action):
         print('Triton installed. The ComfyUI Triton backend remains disabled unless enabled separately.')
     elif action == 'sage':
         arch = architecture(root)
-        pip(Path(sys.executable), 'install', '--force-reinstall', '--no-deps', SAGE_RDNA4 if arch == 'gfx1201' else SAGE)
+        pip(Path(sys.executable), 'install', '--force-reinstall', '--no-deps',
+            SAGE_RDNA4 if arch == 'gfx1201' else SAGE, constrained=False)
+        constraints(Path(sys.executable), root / 'amd/amd-constraints.txt')
     elif action == 'flash':
         pip(Path(sys.executable), 'install', 'einops==0.8.2')
-        pip(Path(sys.executable), 'install', '--force-reinstall', '--no-deps', FLASH, AITER)
+        pip(Path(sys.executable), 'install', '--force-reinstall', '--no-deps', FLASH, AITER, constrained=False)
+        constraints(Path(sys.executable), root / 'amd/amd-constraints.txt')
     elif action == 'insightface':
         pip(Path(sys.executable), 'install', 'https://github.com/Gourieff/Assets/raw/main/Insightface/insightface-0.7.3-cp312-cp312-win_amd64.whl', 'filterpywhl', 'facexlib', 'onnxruntime')
-    elif action in ('update', 'update-nodes'):
+    elif action in ('update', 'update-nodes', 'update-stable', 'update-stable-nodes'):
         comfy = root / 'ComfyUI'
-        origin = subprocess.check_output(['git', 'remote', 'get-url', 'origin'], cwd=comfy, text=True).strip().removesuffix('.git').rstrip('/')
-        if origin != 'https://github.com/Comfy-Org/ComfyUI':
-            raise RuntimeError('ComfyUI origin is not official Comfy-Org/ComfyUI; use a fresh installation folder')
-        if connect_history(comfy, 'origin', 'master'):  # shallow install: fast-forward to what was just fetched
-            subprocess.run(['git', 'merge', '--ff-only', 'FETCH_HEAD'], cwd=comfy, check=True)
-        else:
-            subprocess.run(['git', 'pull', '--ff-only', 'origin', 'master'], cwd=comfy, check=True)
+        _update_comfyui_checkout(comfy, stable=action.startswith('update-stable'))
         install_offline_preview(comfy)
-        bundled = root / 'preset-files/ComfyUI/custom_nodes'
-        if bundled.is_dir():
-            for extension in bundled.iterdir():
-                if extension.is_dir():
-                    shutil.copytree(extension, comfy / 'custom_nodes' / extension.name, dirs_exist_ok=True)
+        sync_bundled_extensions(root)
         pip(Path(sys.executable), 'install', '-r', str(comfy / 'requirements.txt'))
-        if action == 'update-nodes':
+        if action in ('update-nodes', 'update-stable-nodes'):
             update_nodes(comfy / 'custom_nodes')
         patch_rgthree(comfy / 'custom_nodes')
     elif action == 'diagnostics':
@@ -145,5 +173,9 @@ def main(action):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['triton', 'sage', 'flash', 'insightface', 'update', 'update-nodes', 'diagnostics'])
+    parser.add_argument('action', choices=[
+        'triton', 'sage', 'flash', 'insightface',
+        'update', 'update-nodes', 'update-stable', 'update-stable-nodes',
+        'diagnostics',
+    ])
     main(parser.parse_args().action)

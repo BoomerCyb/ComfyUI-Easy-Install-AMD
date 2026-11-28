@@ -360,10 +360,11 @@
     --text:      #cccccc;
     --text2:     #8b949e;
     --text3:     #e6edf3;
-    --accent:         #f05a5a;
-    --accent-hover:   #ff8b8b;
-    --accent-bg:      #602424;
-    --accent-bg-hover:#843232;
+    --accent:         #388bfd;
+    --accent-hover:   #58a6ff;
+    --accent-bg:      #0d419d;
+    --accent-bg-hover:#1158c7;
+    --text-on-accent: #ffffff;
   }
 
   :root.theme-pixaroma {
@@ -428,6 +429,27 @@
     --text-on-accent: #ffffff;
   }
 
+  :root.theme-lunar-hour {
+    --bg:        #070811;
+    --bar-bg:    #0d0f1d;
+    --border:    #1e223d;
+    --border2:   #2b3158;
+    --border3:   #434c85;
+    --btn-bg:    #13172e;
+    --btn-bg2:   #1c2242;
+    --input-bg:  #070811;
+    --modal-bg:  #0b0d1a;
+    --hover-row: #11152a;
+    --text:      #e2e8f0;
+    --text2:     #94a3b8;
+    --text3:     #f8fafc;
+    --accent:         #6366f1;
+    --accent-hover:   #818cf8;
+    --accent-bg:      #312e81;
+    --accent-bg-hover:#4338ca;
+    --text-on-accent: #f8fafc;
+  }
+
   :root.theme-light {
     --bg:        #f0f2f5;
     --bar-bg:    #dde1e7;
@@ -446,6 +468,7 @@
     --accent-hover:   #0550ae;
     --accent-bg:      #0969da;
     --accent-bg-hover:#0550ae;
+    --text-on-accent: #ffffff;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -488,9 +511,8 @@
   #btn {
     display: inline-flex; align-items: center;
     padding: 0 14px; font-family: inherit; font-size: 11px; font-weight: bold;
-    border: 1px solid var(--border2); border-radius: 4px; background: var(--btn-bg); color: var(--text2);
-    cursor: default; transition: all .2s; order: -1; margin-right: -9px;
-    border-top-right-radius: 0; border-bottom-right-radius: 0;
+    border: 1px solid var(--border2); border-radius: 0; background: var(--btn-bg); color: var(--text2);
+    cursor: default; transition: all .2s; margin: 0;
     line-height: 1; pointer-events: none; box-sizing: border-box; height: 22px;
   }
   #btn.active {
@@ -525,21 +547,10 @@
     padding: 7px 12px; font-size: 11px; color: var(--text); cursor: pointer;
     transition: background .1s, color .1s; white-space: nowrap; border-radius: 0;
   }
-  .scr-drop-item:hover { background: var(--accent-bg); color: var(--accent-hover); }
+  .scr-drop-item:hover { background: var(--accent-bg); color: var(--text-on-accent, var(--accent-hover)); }
   .scr-drop-item:first-child { border-radius: 4px 4px 0 0; }
   .scr-drop-item:last-child  { border-radius: 0 0 4px 4px; }
   #rec-indicator { display: none; }
-  #rec-btn {
-    padding: 3px 10px; font-family: inherit; font-size: 11px; font-weight: bold;
-    border: 1px solid var(--accent); border-radius: 4px; background: var(--btn-bg); color: var(--accent);
-    cursor: pointer; transition: all .2s; line-height: 1; letter-spacing: 0.5px;
-  }
-  #rec-btn:hover { background: var(--accent-bg); border-color: var(--accent-hover); color: var(--accent-hover); }
-  #rec-btn.recording {
-    border-color: #ff4444; background: #6e2020; color: #ff8888;
-    animation: rec-blink 1s ease-in-out infinite;
-  }
-  #rec-btn.recording:hover { background: #8a2020; border-color: #ff6666; }
   @keyframes rec-blink { 0%,100%{opacity:1} 50%{opacity:0.6} }
 
   #update-notice {
@@ -575,7 +586,7 @@
     transition: background .1s, color .1s;
     white-space: nowrap; border-radius: 0;
   }
-  .out-drop-item:hover { background: var(--accent-bg); color: var(--accent-hover); }
+  .out-drop-item:hover { background: var(--accent-bg); color: var(--text-on-accent, var(--accent-hover)); }
   .out-drop-item:first-child { border-radius: 4px 4px 0 0; }
   .out-drop-item:last-child  { border-radius: 0 0 4px 4px; }
   #rec-outline {
@@ -624,10 +635,18 @@
   #ext-back-btn {
     display: inline-flex; align-items: center;
     padding: 0 10px; font-family: inherit; font-size: 11px; font-weight: bold;
-    border: 1px solid var(--accent); border-radius: 4px; background: var(--accent-bg); color: #fff;
+    border: 1px solid var(--accent); border-radius: 0; background: var(--accent-bg); color: #fff;
     cursor: pointer; transition: all .2s; line-height: 1; box-sizing: border-box; height: 22px; white-space: nowrap;
   }
-  #ext-back-btn:hover { border-color: var(--accent-hover); filter: brightness(1.15); }
+  #ext-back-btn:hover { background: var(--accent-bg-hover); border-color: var(--accent-hover); color: #fff; }
+  #upstream-btn {
+    display: inline-flex; align-items: center; flex-shrink: 0;
+    padding: 0 10px; font-family: inherit; font-size: 11px; font-weight: bold;
+    border: 1px solid var(--border2); border-radius: 0; background: var(--btn-bg); color: var(--accent);
+    cursor: pointer; transition: all .15s; line-height: 1; box-sizing: border-box; height: 22px; white-space: nowrap;
+  }
+  #upstream-btn:hover { border-color: var(--accent); background: var(--accent-bg); color: #fff; }
+  #upstream-btn:focus { outline: none; }
   #ext-title {
     color: var(--text2); font-size: 11px; max-width: 260px; min-width: 0;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -699,7 +718,7 @@
     color: var(--accent); cursor: pointer; user-select: none; line-height: 1.2;
     box-shadow: 0 2px 10px rgba(0,0,0,.55); transition: background .15s, color .15s;
   }
-  #term-jump:hover { background: var(--accent-bg); color: var(--accent-hover); }
+  #term-jump:hover { background: var(--accent-bg); color: var(--text-on-accent, var(--accent-hover)); }
   #term-search {
     display: none; position: absolute; top: 8px; right: 28px; z-index: 8; align-items: center; gap: 4px; padding: 4px 6px;
     background: var(--modal-bg); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.55);
@@ -723,49 +742,61 @@
   #sel-menu .sm-kbd { margin-left: 10px; font-size: 10px; color: var(--text2); }
   ::highlight(ezi-search) { background-color: rgba(255, 214, 0, 0.35); color: inherit; }
   ::highlight(ezi-search-cur) { background-color: #ff9632; color: #000; }
-  #detach-btn, #attach-btn {
+  /* All left top-bar controls sit in one joined group (#left-group), matching #right-group */
+  #left-group { display: inline-flex; align-items: center; flex-shrink: 0; order: -1; }
+  #detach-btn, #attach-btn, #reload-btn, #restart-btn {
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    width: 28px; height: 22px; padding: 0; order: -1; margin-right: 4px;
-    border: 1px solid var(--border2); border-radius: 4px; background: var(--btn-bg); color: var(--text3);
+    width: 28px; height: 22px; padding: 0; margin: 0;
+    border: 1px solid var(--border2); border-radius: 0; background: var(--btn-bg); color: var(--text3);
     cursor: pointer; transition: all .15s; box-sizing: border-box; line-height: 1;
   }
-  #detach-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-  /* Reload and Restart sit in the same group, after detach: console | detach | reload | restart */
-  #detach-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -9px; }
-  #reload-btn, #restart-btn {
-    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    width: 28px; height: 22px; padding: 0; order: -1;
-    border: 1px solid var(--border2); background: var(--btn-bg); color: var(--text3);
-    cursor: pointer; transition: all .15s; box-sizing: border-box; line-height: 1; border-radius: 0;
+  #reload-btn:hover, #restart-btn:hover, #detach-btn:hover, #attach-btn:hover {
+    border-color: var(--accent); background: var(--accent-bg); color: #fff;
   }
-  #reload-btn { margin-right: -9px; }
-  #restart-btn { margin-right: 4px; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
-  #reload-btn:hover, #restart-btn:hover { border-color: var(--accent); background: var(--accent-bg); color: #fff; }
-  #btn.active ~ #reload-btn, #btn.active ~ #restart-btn {
-    border-color: var(--accent); border-left-color: rgba(255,255,255,0.3); background: var(--accent-bg); color: #fff;
-  }
-  #btn.active ~ #reload-btn:hover, #btn.active ~ #restart-btn:hover {
-    border-color: var(--accent-hover); border-left-color: rgba(255,255,255,0.3); background: var(--accent-bg-hover);
-  }
-  #reload-btn:focus, #restart-btn:focus { outline: none; }
-  #reload-btn svg, #restart-btn svg { width: 14px; height: 14px; pointer-events: none; }
+  #reload-btn:focus, #restart-btn:focus, #detach-btn:focus, #attach-btn:focus, #term-panel:focus { outline: none; }
+  #reload-btn svg, #restart-btn svg, #detach-btn svg, #attach-btn svg { width: 14px; height: 14px; pointer-events: none; }
   #reload-btn svg { transition: transform 0.3s ease; }
   #reload-btn:hover svg { transform: rotate(90deg); }
   #reload-btn.spinning svg { animation: reloadSpin 0.5s ease; }
   @keyframes reloadSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  #btn.active + #detach-btn { border-color: var(--accent); border-left-color: rgba(255,255,255,0.3); background: var(--accent-bg); color: #fff; }
-  #btn.active + #detach-btn:hover { border-color: var(--accent-hover); border-left-color: rgba(255,255,255,0.3); background: var(--accent-bg-hover); }
-  #btn.active ~ #menu-wrap #menu-btn,
-  #attach-btn, #attach-btn ~ #menu-wrap #menu-btn {
+  #btn.active ~ button,
+  #btn.active ~ #menu-wrap > #menu-btn,
+  #attach-btn, #attach-btn ~ #menu-wrap > #menu-btn {
     border-color: var(--accent); background: var(--accent-bg); color: #fff;
   }
-  #btn.active ~ #menu-wrap #menu-btn:hover, #btn.active ~ #menu-wrap #menu-btn.open,
-  #attach-btn:hover, #attach-btn ~ #menu-wrap #menu-btn:hover, #attach-btn ~ #menu-wrap #menu-btn.open {
+  #btn.active ~ button:hover,
+  #btn.active ~ #menu-wrap > #menu-btn:hover,
+  #btn.active ~ #menu-wrap > #menu-btn.open,
+  #attach-btn:hover, #attach-btn ~ #menu-wrap > #menu-btn:hover, #attach-btn ~ #menu-wrap > #menu-btn.open {
     border-color: var(--accent-hover); background: var(--accent-bg-hover); color: #fff;
   }
-  #detach-btn:focus, #attach-btn:focus, #term-panel:focus { outline: none; }
-  #detach-btn:hover, #attach-btn:hover { border-color: var(--accent); background: var(--accent-bg); color: #fff; }
-  #detach-btn svg, #attach-btn svg { width: 14px; height: 14px; pointer-events: none; }
+  #left-group > button.lg-item-next,
+  #left-group > .lg-item-next > #menu-btn,
+  #left-group > #attach-btn + #menu-wrap > #menu-btn { margin-left: -1px; }
+  #left-group > #btn.active.lg-item-next,
+  #left-group > #btn.active ~ .lg-item-next,
+  #left-group > #btn.active ~ .lg-item-next > #menu-btn,
+  #left-group > #attach-btn + #menu-wrap > #menu-btn {
+    border-left-color: rgba(255,255,255,0.3);
+  }
+  #left-group > #btn.active.lg-item-next:hover,
+  #left-group > #btn.active ~ .lg-item-next:hover,
+  #left-group > #btn.active ~ .lg-item-next > #menu-btn:hover,
+  #left-group > #btn.active ~ .lg-item-next > #menu-btn.open,
+  #left-group > #attach-btn + #menu-wrap > #menu-btn:hover,
+  #left-group > #attach-btn + #menu-wrap > #menu-btn.open {
+    border-left-color: rgba(255,255,255,0.3);
+  }
+  #left-group > .lg-first,
+  #left-group > .lg-first > #menu-btn,
+  #left-group > #attach-btn { border-top-left-radius: 4px; border-bottom-left-radius: 4px; margin-left: 0; }
+  #left-group > .lg-last,
+  #left-group > .lg-last > #menu-btn,
+  #left-group > #attach-btn + #menu-wrap > #menu-btn { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+  #left-group > button:hover,
+  #left-group > #menu-wrap:hover,
+  #left-group > #menu-wrap > #menu-btn:hover,
+  #left-group > #menu-wrap > #menu-btn.open { position: relative; z-index: 2; }
   #term-detached-note {
     display: none; position: absolute; inset: 0; z-index: 7; flex-direction: column;
     align-items: center; justify-content: center; gap: 14px; pointer-events: none;
@@ -776,7 +807,7 @@
     background: var(--btn-bg); border: 1px solid var(--accent); border-radius: 14px;
     color: var(--accent); cursor: pointer; line-height: 1.2;
   }
-  #term-detached-note button:hover { background: var(--accent-bg); color: var(--accent-hover); }
+  #term-detached-note button:hover { background: var(--accent-bg); color: var(--text-on-accent, var(--accent-hover)); }
   html.console-detached #term-detached-note { display: flex; }
   #sel-pop {
     display: none; position: fixed; z-index: 100002; align-items: stretch;
@@ -793,11 +824,11 @@
   }
   #sel-pop button:last-child { border-right: none; }
   #sel-pop button:hover { background: var(--accent-bg); color: #fff; }
-  #menu-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; order: -1; }
+  #menu-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; margin: 0; }
   #menu-btn {
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     width: 28px; height: 22px; padding: 0;
-    border: 1px solid var(--border2); border-radius: 4px; background: var(--btn-bg); color: var(--text3);
+    border: 1px solid var(--border2); border-radius: 0; background: var(--btn-bg); color: var(--text3);
     cursor: pointer; transition: all .15s; box-sizing: border-box; line-height: 1;
   }
   #menu-btn:focus { outline: none; }
@@ -901,8 +932,8 @@
     font-family: inherit; font-weight: bold; box-sizing: border-box;
   }
   .bat-clickable:last-child { margin-bottom: 0; }
-  .bat-clickable:hover { background: var(--accent-bg); color: var(--accent-hover); border-color: var(--accent-hover); }
-  .bat-clickable:hover .bat-label { color: var(--accent-hover); }
+  .bat-clickable:hover { background: var(--accent-bg); color: var(--text-on-accent, var(--accent-hover)); border-color: var(--accent-hover); }
+  .bat-clickable:hover .bat-label { color: var(--text-on-accent, var(--accent-hover)); }
   .modal-btn:disabled {
     opacity: 0.4;
     cursor: default !important;
@@ -1142,7 +1173,7 @@
   #stab-wtivo { --px-coral: #ed1c24; color: #ffffff; container-type: inline-size; }
   #stab-wtivo * { box-sizing: border-box; }
   #stab-wtivo .px-card {
-    position: relative; overflow: hidden; margin-top: 10px; padding: 18px 24px;
+    position: relative; overflow: hidden; margin-top: 2px; padding: 18px 24px;
     border: 1px solid #404040; border-radius: 16px;
     background: radial-gradient(ellipse at 100% 0%, #ed1c241c, transparent 65%), #0d0d0d;
   }
@@ -1208,6 +1239,43 @@
     #stab-wtivo .px-btn, #stab-wtivo .px-link, #stab-wtivo .px-ext { transition: none !important; transform: none !important; }
   }
 
+  .cs-nav #stabtn-lunarhour svg { color: #818cf8; }
+  .cs-nav #stabtn-lunarhour:hover svg, .cs-nav #stabtn-lunarhour.active svg { color: #a5b4fc; }
+  .cs-nav #stabtn-lunarhour.active { box-shadow: inset 3px 0 0 #6366f1; }
+
+  /* Lunar Hour Studios Hub: houses WTiVo AMD */
+  #stab-lunarhour { container-type: inline-size; }
+  #stab-lunarhour .lh-hub-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    margin-top: 8px; margin-bottom: 12px; padding: 11px 14px;
+    border: 1px solid #2b3158; border-radius: 12px;
+    background: radial-gradient(ellipse at 0% 50%, #6366f124, transparent 65%), #070811;
+  }
+  #stab-lunarhour .lh-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #stab-lunarhour .lh-emblem {
+    width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
+    background: #0d0f1d; border: 1px solid #434c85; display: grid; place-items: center;
+  }
+  #stab-lunarhour .lh-brand-title { font-size: 12.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #f8fafc; line-height: 1.2; }
+  #stab-lunarhour .lh-brand-sub { font-size: 11px; color: #a5b4fc; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+  #stab-lunarhour .lh-site-link { color: #a5b4fc; text-decoration: none; border-bottom: 1px dotted #6366f1; cursor: pointer; background: none; border-top: 0; border-left: 0; border-right: 0; padding: 0; font: inherit; }
+  #stab-lunarhour .lh-site-link:hover { color: #f8fafc; border-bottom-color: #a5b4fc; }
+  #stab-lunarhour .lh-tabs {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px;
+    border-radius: 10px; background: #0d0f1d; border: 1px solid #1e223d;
+  }
+  #modal-box.ezi-settings .cs-content #stab-lunarhour .lh-tab-btn {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; min-height: 32px;
+    border: 1px solid transparent; border-radius: 7px; background: transparent;
+    color: #94a3b8; font-size: 12px !important; font-weight: 650; cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  #modal-box.ezi-settings .cs-content #stab-lunarhour .lh-tab-btn:hover { color: #f8fafc; background: #13172e; }
+  #stab-lunarhour .lh-tab-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+  #stab-lunarhour #lh-subbtn-wtivo svg { color: #ff4d53; }
+  #modal-box.ezi-settings .cs-content #stab-lunarhour #lh-subbtn-wtivo.active {
+    background: #261012; border-color: #ed1c24; color: #ffffff; box-shadow: 0 2px 10px #ed1c2426;
+  }
+
   .cs-nav #stabtn-about svg { color: var(--accent); }
   .cs-nav #stabtn-about:hover svg, .cs-nav #stabtn-about.active svg { color: var(--accent-hover, var(--accent)); }
   /* About EZi: follows the selected application theme. */
@@ -1257,7 +1325,16 @@
   #stab-about .ab-support-sub { color: var(--text2); font-size: 11px; line-height: 1.5; margin-top: 5px; grid-column: 1; }
   #stab-about .ab-support-grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; grid-column: 2; grid-row: 1 / 3; }
   #stab-about .ab-support-badge { display: inline-flex; line-height: 0; border-radius: 6px; overflow: hidden; }
-  #stab-about .ab-support-badge img { display: block; height: 28px; max-width: 100%; border-radius: 6px; }
+  #stab-about .ab-support-badge img { display: block; height: 22px; max-width: 100%; border-radius: 5px; }
+  #stab-about .ab-ivo-footer {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px;
+    margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border2); border-radius: 10px;
+    background: color-mix(in srgb, var(--modal-bg) 70%, var(--input-bg));
+  }
+  #stab-about .ab-ivo-left { display: inline-flex; align-items: center; gap: 9px; color: var(--text2); font-size: 11.5px; line-height: 1.4; }
+  #stab-about .ab-ivo-left b { color: var(--text); font-weight: 650; }
+  #stab-about .ab-ivo-logo { width: 22px; height: 22px; flex-shrink: 0; display: block; }
+  #stab-about .ab-ivo-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   @container (max-width: 650px) {
     #stab-about .ab-support { grid-template-columns: 1fr; }
     #stab-about .ab-support-grid { grid-column: 1; grid-row: auto; margin-top: 12px; }
@@ -1297,11 +1374,8 @@
     <div id="comfy-update-notice" style="display:none;align-items:center;gap:8px;"><span id="update-msg"
         style="color:#f1fa8c;font-size:11px;font-weight:bold;">&#x2B06; ComfyUI update available</span><button id="update-btn"
         onclick="doUpdate()">Update</button></div>
-  </div><div id="upstream-notice" style="display:none;align-items:center;gap:8px;margin:0 8px;"><span id="upstream-msg"
-      style="color:var(--accent);font-size:11px;font-weight:bold;"></span><button id="upstream-notes-btn"
-      style="padding:3px 10px;font-family:inherit;font-size:11px;font-weight:bold;border:1px solid var(--border3);border-radius:4px;background:var(--btn-bg);color:var(--accent);cursor:pointer;transition:all .2s;line-height:1;letter-spacing:0.5px;"
-      onmouseover="this.style.background='var(--btn-bg2)';this.style.borderColor='var(--accent)'"
-      onmouseout="this.style.background='var(--btn-bg)';this.style.borderColor='var(--border3)'">Release Notes</button></div><button id="btn" onclick="toggle()">ComfyUI ▶</button><button id="detach-btn" tabindex="-1"
+  </div><div id="left-group"><button id="ext-back-btn" style="display:none" data-tip="Back to ComfyUI"
+    onmousedown="event.preventDefault()" onclick="pywebview.api.close_ext_view()">◀ ComfyUI</button><button id="btn" class="lg-first" onclick="toggle()">ComfyUI ▶</button><button id="detach-btn" class="lg-item-next" tabindex="-1"
     data-tip="Detach console to its own window" onmousedown="event.preventDefault()"
     onclick="detachConsole()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -1313,9 +1387,9 @@
       b.classList.add('spinning');
       try { pywebview.api.reload_comfy_view(); } catch(e) {}
       setTimeout(function(){ b.classList.remove('spinning'); }, 500);
-    })(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button><button id="restart-btn" tabindex="-1"
+    })(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button><button id="restart-btn" class="lg-item-next" tabindex="-1"
     data-tip="Restart ComfyUI (stops anything running and clears the queue)" onmousedown="event.preventDefault()"
-    onclick="confirmRestartComfy()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></button><div id="menu-wrap"><button id="menu-btn" tabindex="-1" data-tip="Console options"
+    onclick="confirmRestartComfy()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></button><div id="menu-wrap" class="lg-item-next lg-last"><button id="menu-btn" tabindex="-1" data-tip="Console options"
     onmousedown="event.preventDefault()" onclick="toggleSelMenu(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3"
     width="18" height="18" rx="2.5"/><path d="M12 7.5v9"/><path d="M9.5 7.5h5"/>
@@ -1347,8 +1421,8 @@
     data-tip="Current text size">100%</span><button type="button" class="sm-zb" data-tip="Increase text size (Ctrl and +)"
     onmousedown="event.preventDefault()" onclick="__eziStepTermFont(1)">+</button><button type="button" class="sm-zb sm-zreset"
     data-tip="Reset text size to 100% (Ctrl and 0)" onmousedown="event.preventDefault()"
-    onclick="__eziResetTermFont()">Reset</button></div></div></div><button id="ext-back-btn" style="display:none" data-tip="Back to ComfyUI"
-    onmousedown="event.preventDefault()" onclick="pywebview.api.close_ext_view()">◀ ComfyUI</button><span id="ext-title"
+    onclick="__eziResetTermFont()">Reset</button></div></div></div><button id="upstream-btn" tabindex="-1" style="display:none"
+    onmousedown="event.preventDefault()">&#x2605; Ivo</button></div><span id="ext-title"
     style="display:none"></span>
   <div id="titlebar-drag" class="titlebar-drag"></div>
   <div style="display:flex;align-items:center;gap:8px;height:32px;">
@@ -1522,6 +1596,7 @@ const EZI_THEME_LIST = [
   { value: 'dark', label: 'EZi Dark' },
   { value: 'aurora', label: 'EZi Aurora' },
   { value: 'amd', label: 'AMD' },
+  { value: 'lunar_hour', label: 'Lunar Hour' },
   { value: 'pixaroma', label: 'Pixaroma' },
   { value: 'light', label: 'EZi Light' },
   { value: 'comfyui', label: 'ComfyUI' }
@@ -1549,10 +1624,11 @@ function saveEziSettings() {
   try { return pywebview.api.save_ui_settings(JSON.stringify(eziSettings)); } catch(e) {}
 }
 function applyTheme(theme) {
-  document.documentElement.classList.remove('theme-pixaroma', 'theme-light', 'theme-comfyui', 'theme-aurora', 'theme-amd');
+  document.documentElement.classList.remove('theme-pixaroma', 'theme-light', 'theme-comfyui', 'theme-aurora', 'theme-amd', 'theme-lunar-hour');
   if (theme === 'pixaroma') document.documentElement.classList.add('theme-pixaroma');
   else if (theme === 'aurora') document.documentElement.classList.add('theme-aurora');
   else if (theme === 'amd') document.documentElement.classList.add('theme-amd');
+  else if (theme === 'lunar_hour') document.documentElement.classList.add('theme-lunar-hour');
   else if (theme === 'light') document.documentElement.classList.add('theme-light');
   else if (theme === 'comfyui') {
     var vars = (eziSettings.comfyThemeVars && typeof eziSettings.comfyThemeVars === 'object')
@@ -1626,7 +1702,7 @@ function show_settings() {
 
   function _showTab(name) {
     if (name === 'addons' || name === 'torch' || name === 'tools') _refreshBatState(name);
-    ['general','addons','torch','tools','appearance','advanced','pixaroma','wtivo','about'].forEach(t => {
+    ['general','addons','torch','tools','appearance','advanced','lunarhour','pixaroma','about'].forEach(t => {
       document.getElementById('stab-'+t).style.display = (t===name)?(_tabDisplay[t]||'block'):'none';
       document.getElementById('stabtn-'+t).classList.toggle('active', t===name);
     });
@@ -1636,10 +1712,10 @@ function show_settings() {
     if (_cc) _cc.scrollTop = 0;
   }
 
-  const _tabIds = ['general','addons','torch','tools','appearance','advanced','pixaroma','wtivo','about'];
+  const _tabIds = ['general','addons','torch','tools','appearance','advanced','lunarhour','pixaroma','about'];
   const _tabTitles = {
     general:'System Info', addons:'Add-ons', torch:'Torch Pack', tools:'Tools', appearance:'Appearance', advanced:'Advanced',
-    pixaroma:'Pixaroma Workflows', wtivo:'WTiVo AMD', about:'About EZi'
+    lunarhour:'Lunar Hour Studios', pixaroma:'Pixaroma Workflows', about:'About EZi'
   };
   const _UNIT_SEL = '.settings-row, .bat-clickable, .bat-sep';
 
@@ -1658,9 +1734,16 @@ function show_settings() {
       const pane = document.getElementById('stab-'+t);
       const units = Array.from(pane.querySelectorAll(_UNIT_SEL));
       const nameHit = (_tabTitles[t] || '').toLowerCase().includes(q);
+      const isHiddenInPane = el => {
+        for (let cur = el; cur && cur !== pane; cur = cur.parentElement) {
+          if (cur.style && cur.style.display === 'none') return true;
+        }
+        return false;
+      };
       let count = 0;
       if (units.length) {
         units.forEach(u => {
+          if (isHiddenInPane(u)) { u.classList.add('cs-hide'); return; }
           const txt = (u.textContent + ' ' + (u.title || '') + ' ' +
             Array.from(u.querySelectorAll('input[placeholder]')).map(i => i.placeholder).join(' ')).toLowerCase();
           if (nameHit || txt.includes(q)) count++; else u.classList.add('cs-hide');
@@ -1705,8 +1788,8 @@ function show_settings() {
       <button id="stabtn-appearance" class="stab-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="cs-lbl">Appearance</span></button>
       <button id="stabtn-advanced" class="stab-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M20 6h0M4 12h4M14 12h6M4 18h12M20 18h0"/><circle cx="17" cy="6" r="2"/><circle cx="11" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="cs-lbl">Advanced</span></button>
       <div class="cs-spacer"></div>
+      <button id="stabtn-lunarhour" class="stab-btn" title="Lunar Hour Studios — WTiVo AMD watertight 3D stack."><svg viewBox="0 0 64 64" fill="none"><path d="M14 9 C14.5 19, 26.2 22.8, 29.8 25.6 H34.2 C37.8 22.8, 49.5 19, 50 9 A21 21 0 0 1 14 9 Z" fill="#F8FAFC"/><path d="M32 26.8 L36.4 32 L32 37.2 L27.6 32 Z" fill="currentColor"/><path d="M14 55 C14.5 45, 26.2 41.2, 29.8 38.4 H34.2 C37.8 41.2, 49.5 45, 50 55 A21 21 0 0 0 14 55 Z" fill="#F8FAFC"/></svg><span class="cs-lbl">Lunar Hour Studios</span></button>
       <button id="stabtn-pixaroma" class="stab-btn" title="Free workflow files for every episode of the Pixaroma ComfyUI course."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3.5 3.5 0 0 1 3.5 3.5v4"/></svg><span class="cs-lbl">Pixaroma Workflows</span></button>
-      <button id="stabtn-wtivo" class="stab-btn" title="Watertight 3D AI models: the PixelArtistry workflow with the WTiVo nodes on AMD."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z"/></svg><span class="cs-lbl">WTiVo AMD</span></button>
       <div class="cs-sep"></div>
       <button id="stabtn-about" class="stab-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>
@@ -1769,13 +1852,11 @@ function show_settings() {
   const tabAddons = `<div id="stab-addons" style="display:none">
     ${_batBtn('Easy-Models-Linker', '.\\\\Add-Ons\\\\Easy-Models-Linker.bat', 'Link existing MODELS folder via extra_model_paths.yaml')}
     ${_batBtn('InsightFace', '.\\\\Add-Ons\\\\InsightFace.bat', 'Installs InsightFace')}
+    ${_batBtn('SageAttention AMD', '.\\\\Add-Ons\\\\SageAttention AMD.bat', 'Installs SageAttention for AMD ROCm')}
+    ${_batBtn('FlashAttention AMD', '.\\\\Add-Ons\\\\FlashAttention AMD.bat', 'Installs FlashAttention (AITER) for AMD ROCm')}
     ${_batBtn('Nunchaku - RX 9070 XT', '.\\\\Add-Ons\\\\Nunchaku - RX 9070 XT.bat', 'Installs Qwen, FLUX.1, FLUX.2, Z-Image, SDXL, SANA, T5 and LTX2 workflows; choose model downloads')}
   </div>`;
 
-  function _torchBtn(id, extra) {
-    const file = 'Torch ' + id + (extra || '') + '.bat';
-    return _batBtn('Torch ' + id + (extra || ''), '.\\\\Add-Ons\\\\Torch-Pack\\\\' + file, 'Switch to Torch ' + id, id);
-  }
   const tabTorch = `<div id="stab-torch" style="display:none">
     ${_batBtn('PyTorch / ROCm Bundle Manager', '.\\\\Add-Ons\\\\Torch-Pack\\\\ROCm Bundle Manager.bat', 'Choose exact AMD package versions or restore a saved bundle')}
     ${_batBtn('Latest AMD Nightly (GPU Detected Automatically)', '.\\\\Add-Ons\\\\Torch-Pack\\\\Latest AMD Nightly.bat', 'Build and verify the latest patientx AMD bundle')}
@@ -1783,6 +1864,7 @@ function show_settings() {
   </div>`;
 
   const tabTools = `<div id="stab-tools" style="display:none">
+    ${_batBtn('Easy-System-Checker', '.\\\\Add-Ons\\\\Tools\\\\Easy-System-Checker.bat', 'Checks Python, Torch, ROCm, GPU, VRAM, pagefile, and Long Paths')}
     ${_batBtn('Easy-model2GGUF', '.\\\\Add-Ons\\\\Tools\\\\Easy-model2GGUF.bat', 'Convert & quantize models to GGUF (Q2_K - Q8_0)')}
     ${_batBtn('Long Paths Enabler', '.\\\\Add-Ons\\\\Tools\\\\Long-Paths-Enabler.bat', 'Enables Long Paths in Windows 10/11')}
     ${_batBtn('Toggle DynamicVRAM', '.\\\\Add-Ons\\\\Tools\\\\Toggle-DynamicVRAM.bat', 'Toggles --disable-dynamic-vram in startup files')}
@@ -1951,7 +2033,7 @@ function show_settings() {
           <span id="set-security-loading" style="font-size:10px;color:var(--text2);font-style:italic">loading…</span>
           <button id="sec-info-btn" title="Security Level Info"
             style="flex-shrink:0;width:20px;height:20px;border-radius:50%;border:1px solid var(--accent);background:var(--btn-bg);color:var(--accent);font-size:11px;font-weight:bold;cursor:pointer;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s,color .15s;"
-            onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--accent-hover)';"
+            onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--text-on-accent, var(--accent-hover))';"
             onmouseout="this.style.background='var(--btn-bg)';this.style.borderColor='var(--accent)';this.style.color='var(--accent)';">i</button>
           <div id="sec-info-tooltip"
             style="display:none;position:absolute;z-index:300000;background:var(--modal-bg);border:1px solid var(--border2);
@@ -1980,7 +2062,7 @@ function show_settings() {
       <div class="cs-sec-head">Pinned Packages Manager</div>
       <div class="cs-sec-body" style="gap:4px">
         <div id="pinned-list" style="display:flex;flex-direction:column;gap:3px"></div>
-        <div style="display:flex;gap:6px;margin-top:2px">
+        <div class="settings-row" style="display:flex;gap:6px;margin-top:2px;border-bottom:none" title="Pinned packages manager pin version numpy">
           <input type="text" id="pinned-new-input" placeholder="e.g. numpy==1.26.4"
             style="flex:1;min-width:0;background:var(--input-bg);color:var(--text);border:1px solid var(--border2);
               border-radius:4px;font-family:inherit;font-size:11px;padding:3px 6px;outline:none;"
@@ -1992,7 +2074,7 @@ function show_settings() {
               transition:all .15s;line-height:1.4;"
             onmouseover="this.style.background='var(--accent-bg)';
                          this.style.borderColor='var(--accent-hover)';
-                         this.style.color='var(--accent-hover)';"
+                         this.style.color='var(--text-on-accent, var(--accent-hover))';"
             onmouseout="this.style.background='var(--btn-bg)';this.style.borderColor='var(--accent)';this.style.color='var(--accent)';">Add</button>
         </div>
       </div>
@@ -2051,7 +2133,7 @@ function show_settings() {
             style="flex-shrink:0;padding:3px 12px;font-family:inherit;font-size:11px;font-weight:bold;
               border:1px solid var(--accent);border-radius:4px;background:var(--btn-bg);color:var(--accent);cursor:pointer;
               transition:all .15s;line-height:1.4;"
-            onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--accent-hover)';"
+            onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--text-on-accent, var(--accent-hover))';"
             onmouseout="this.style.background='var(--btn-bg)';this.style.borderColor='var(--accent)';this.style.color='var(--accent)';">Add</button>
         </div>
         <div id="mp-msg" style="display:none;font-size:10px;line-height:1.5"></div>
@@ -2064,11 +2146,11 @@ function show_settings() {
         <span>Server — Startup Arguments</span>
         <button id="startup-args-info-btn" title="Show All Available Startup Arguments"
           style="flex-shrink:0;width:16px;height:16px;border-radius:50%;border:1px solid var(--accent);background:var(--btn-bg);color:var(--accent);font-size:10px;font-weight:bold;cursor:pointer;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s,color .15s;"
-          onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--accent-hover)';"
+          onmouseover="this.style.background='var(--accent-bg)';this.style.borderColor='var(--accent-hover)';this.style.color='var(--text-on-accent, var(--accent-hover))';"
           onmouseout="this.style.background='var(--btn-bg)';this.style.borderColor='var(--accent)';this.style.color='var(--accent)';">i</button>
       </div>
       <div class="cs-sec-body" style="gap:4px">
-        <div style="display:flex;gap:6px;align-items:center">
+        <div class="settings-row" style="display:flex;gap:6px;align-items:center;border-bottom:none" title="Server startup arguments flags port listen">
           <input type="text" id="set-startup-args"
             value="${(eziSettings.startupArgs||'').replace(/"/g,'&quot;')}"
             placeholder="e.g. --port 8601 --max-upload-size 4000 --listen"
@@ -2539,18 +2621,21 @@ function show_settings() {
     const tipsChecked = document.getElementById('set-show-tooltips').checked;
     const tipsChanged = tipsChecked !== _initialShowTooltips;
     eziSettings.showTooltips = tipsChecked;
+    _initialShowTooltips = tipsChecked;
     if (tipsChanged) applyTooltips(tipsChecked);
     const extPagesEl = document.getElementById('set-ext-pages');
+    const extPagesChanged = !!(extPagesEl && extPagesEl.checked !== _initialExtPages);
     if (extPagesEl) { eziSettings.extPagesInside = extPagesEl.checked; _initialExtPages = extPagesEl.checked; }
     const fbInput = document.getElementById('set-file-browser');
     const fbVal = fbInput ? fbInput.value.trim() : '';
     const fbChanged = fbVal !== _initialFileBrowser;
     eziSettings.customFileBrowser = fbVal;
+    _initialFileBrowser = fbVal;
     const selTheme = document.getElementById('set-theme');
-    const themeChanged = selTheme && selTheme.value !== _initialTheme;
-    if (themeChanged) { eziSettings.theme = selTheme.value; applyTheme(selTheme.value); }
+    const themeChanged = !!(selTheme && selTheme.value !== _initialTheme);
+    if (themeChanged) { eziSettings.theme = selTheme.value; _initialTheme = selTheme.value; applyTheme(selTheme.value); }
     const selLauncherTheme = document.getElementById('set-launcher-theme');
-    const launcherThemeChanged = selLauncherTheme && selLauncherTheme.value !== _initialLauncherTheme;
+    const launcherThemeChanged = !!(selLauncherTheme && selLauncherTheme.value !== _initialLauncherTheme);
     if (launcherThemeChanged) { eziSettings.launcherTheme = selLauncherTheme.value; _initialLauncherTheme = selLauncherTheme.value; }
     const selCopyEl = document.getElementById('set-sel-copy');
     const selGoogleEl = document.getElementById('set-sel-google');
@@ -2558,6 +2643,14 @@ function show_settings() {
     const selClaudeEl = document.getElementById('set-sel-claude');
     const selSaveEl = document.getElementById('set-sel-save');
     const selLangEl = document.getElementById('set-sel-lang');
+    const selChanged = !!(
+      (selCopyEl && selCopyEl.checked !== _initialSelCopy) ||
+      (selGoogleEl && selGoogleEl.checked !== _initialSelGoogle) ||
+      (selChatgptEl && selChatgptEl.checked !== _initialSelChatgpt) ||
+      (selClaudeEl && selClaudeEl.checked !== _initialSelClaude) ||
+      (selSaveEl && selSaveEl.checked !== _initialSelSave) ||
+      (selLangEl && selLangEl.value !== _initialSelLang)
+    );
     if (selCopyEl && selGoogleEl && selChatgptEl && selClaudeEl && selSaveEl) {
       if (selLangEl) { eziSettings.selLang = selLangEl.value; _initialSelLang = selLangEl.value; }
       eziSettings.selSave = selSaveEl.checked;
@@ -2576,6 +2669,7 @@ function show_settings() {
       });
     }
     const cpChanged = _cpPathsChanged();
+    const secChanged2 = _managerSettingsChanged();
     const conBgImgEl  = document.getElementById('set-con-bg');
     const conBgFitEl  = document.getElementById('set-con-bg-fit');
     const conBgOpaEl  = document.getElementById('set-con-bg-opacity');
@@ -2633,7 +2727,7 @@ function show_settings() {
       if (_savePromise && _savePromise.then) _savePromise.then(_applyBg, _applyBg);
       else _applyBg();
     }
-    if (_managerSettingsChanged()) {
+    if (secChanged2) {
       pywebview.api.set_manager_settings(JSON.stringify(_collectManagerSettings()));
       document.getElementById('modal-overlay').classList.remove('active');
       _showRestartNotice('⟳ ComfyUI-Manager settings updated — ComfyUI is restarting...');
@@ -2659,8 +2753,9 @@ function show_settings() {
       return;
     }
 
-        if (tipsChanged || fbChanged || themeChanged || launcherThemeChanged || comfyChanged || feChanged || cpChanged ||
-        conBgChanged || secChanged2 || startupArgsChanged2 || !!restartNote) {
+    _checkChanges();
+    if (tipsChanged || extPagesChanged || fbChanged || themeChanged || launcherThemeChanged || comfyChanged || feChanged || cpChanged ||
+        conBgChanged || selChanged || secChanged2 || startupArgsChanged2 || !!restartNote) {
       document.getElementById('modal-overlay').classList.remove('active');
     }
   }
@@ -2756,13 +2851,13 @@ function show_settings() {
     </div>
   </div>`;
 
-  const tabWtivo = `<div id="stab-wtivo" style="display:none">
+  const tabWtivo = `<div id="stab-wtivo">
     <div class="px-card">
       <div class="px-hero-copy">
-        <div class="px-eyebrow">Watertight 3D AI Models</div>
-        <h2 class="px-lead">PixelArtistry, Mostafa, and BoomerCyb bring you WTiVo</h2>
-        <div class="px-sub">PixelArtistry created the amazing YouTube tutorial and workflow. Mostafa develops the nodes. BoomerCyb ported the nodes to AMD.</div>
-        <div class="px-actions"><button class="px-btn px-orange" onclick="pywebview.api.open_url('https://www.youtube.com/watch?v=dmDrktqyT5o&amp;t=790s')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5 15 12l-5 2.5z"/></svg><span>WTiVo Tutorial</span><svg class="px-ext" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></button><button class="px-btn px-orange" onclick="document.getElementById('modal-overlay').classList.remove('active');pywebview.api.install_wtivo_amd_nodes()" title="Install BoomerCyb WTiVo AMD Nodes, MostAadTech WTiVo Nodes and the PixelArtistry Watertight Workflows, then restart ComfyUI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg><span>WTiVo AMD Download</span></button></div>
+        <div class="px-eyebrow">Watertight 3D AI Reconstruction</div>
+        <h2 class="px-lead">WTiVo AMD &mdash; Watertight 3D Meshes on Radeon</h2>
+        <div class="px-sub">Generate clean, manifold 3D models ready for game engines and 3D printing &mdash; combining MostAadTech's WTiVo voxel nodes and PixelArtistry's workflow, ported to AMD ROCm by Lunar Hour Studios.</div>
+        <div class="px-actions"><button class="px-btn px-orange" onclick="pywebview.api.open_url('https://www.youtube.com/watch?v=dmDrktqyT5o&amp;t=790s')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5 15 12l-5 2.5z"/></svg><span>WTiVo Tutorial</span><svg class="px-ext" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></button><button class="px-btn px-orange" onclick="document.getElementById('modal-overlay').classList.remove('active');pywebview.api.install_wtivo_amd_nodes()" title="Install WTiVo AMD Nodes, MostAadTech WTiVo Nodes, and the PixelArtistry Watertight Workflows, then restart ComfyUI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg><span>WTiVo AMD Download</span></button></div>
       </div>
       <svg class="px-flow-art" viewBox="0 0 200 180" fill="none" aria-hidden="true">
       <path d="M56 40h34q14 0 14 14v63h27M56 140h20q14 0 14-14V75q0-14 14-14h27" stroke="#ed1c24" stroke-width="1.5" opacity=".45"/>
@@ -2796,6 +2891,22 @@ function show_settings() {
     </div>
   </div>`;
 
+  const tabLunarHour = `<div id="stab-lunarhour" style="display:none">
+    <div class="lh-hub-bar">
+      <div class="lh-brand">
+        <div class="lh-emblem" aria-hidden="true"><svg viewBox="0 0 64 64" width="20" height="20" fill="none"><path d="M14 9 C14.5 19, 26.2 22.8, 29.8 25.6 H34.2 C37.8 22.8, 49.5 19, 50 9 A21 21 0 0 1 14 9 Z" fill="#F8FAFC"/><path d="M32 26.8 L36.4 32 L32 37.2 L27.6 32 Z" fill="#818CF8"/><path d="M14 55 C14.5 45, 26.2 41.2, 29.8 38.4 H34.2 C37.8 41.2, 49.5 45, 50 55 A21 21 0 0 0 14 55 Z" fill="#F8FAFC"/></svg></div>
+        <div>
+          <div class="lh-brand-title">Lunar Hour Studios</div>
+          <div class="lh-brand-sub"><span>3D Pipelines &amp; AMD Tools</span><span>&middot;</span><button type="button" class="lh-site-link" onclick="pywebview.api.open_url('https://lunarhourstudios.com')">lunarhourstudios.com</button></div>
+        </div>
+      </div>
+      <div class="lh-tabs" role="tablist">
+        <button type="button" id="lh-subbtn-wtivo" class="lh-tab-btn active" title="WTiVo AMD watertight 3D mesh reconstruction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z"/></svg><span>WTiVo AMD</span></button>
+      </div>
+    </div>
+    ${tabWtivo}
+  </div>`;
+
   const tabAbout = `<div id="stab-about" style="display:none">
     <div class="ab-card">
       <div class="ab-top">
@@ -2819,49 +2930,40 @@ function show_settings() {
         aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--modal-bg)"/><circle cx="15" cy="17"
         r="3" fill="var(--modal-bg)"/></svg><span><strong>Configuration</strong><small>Configure ComfyUI and related settings.</small></span></span></div>
     <div class="ab-actions">
-      <div class="ab-by"><svg class="ab-author-logo" viewBox="0 0 115.71 90" width="32" height="32" aria-hidden="true" focusable="false"><path fill="#43A25A" d="M48.21 45c0,1.71 0.68,3.34 1.89,4.55 1.21,1.21 2.84,1.88 4.54,1.88l6.43 0c1.71,-0 3.34,-0.68 4.55,-1.89 1.21,-1.21 1.88,-2.84 1.88,-4.54l0 -38.57c-0,-1.71 -0.68,-3.34 -1.89,-4.55 -1.21,-1.21 -2.84,-1.88 -4.54,-1.88l-6.43 0c-1.71,0 -3.34,0.68 -4.55,1.89 -1.21,1.21 -1.88,2.84 -1.88,4.54l0 38.57zm53.1 45l-86.91 0c-3.82,0 -7.48,-1.51 -10.18,-4.21 -2.7,-2.7 -4.22,-6.38 -4.22,-10.19l0 -48.34c-0,-3.82 1.51,-7.48 4.21,-10.18 2.7,-2.7 6.37,-4.22 10.19,-4.22l24.17 0 0 19.28 -19.28 0 0 38.57 77.14 0 0 -38.57 -18.81 0 0 -19.28 23.7 0c3.82,-0 7.48,1.51 10.18,4.21 2.7,2.7 4.22,6.38 4.22,10.19l0 48.34c0,3.82 -1.51,7.48 -4.21,10.18 -2.7,2.7 -6.37,4.22 -10.19,4.22z"/></svg><span>Made with love by <b>ivo</b>, a.k.a. <a class="ab-link" href="https://github.com/Tavris1"
-        onclick="pywebview.api.open_url(this.href);return false" title="github.com/Tavris1"><b>Tavris1</b></a></span></div>
       <div class="ab-by"><span>AMD edition by <a class="ab-link" href="https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD" onclick="pywebview.api.open_url(this.href);return false" title="github.com/BoomerCyb/ComfyUI-Easy-Install-AMD"><b>BoomerCyb</b></a></span></div>
-    <div class="ab-project-links">
-      <button class="ab-btn"onclick="pywebview.api.open_url('https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD')"><svg
-        class="ab-btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z"/></svg><span
-        class="ab-btn-copy">Home Page</span><svg class="ab-ext" viewBox="0 0 24 24"
-        width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-        aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
-      <button class="ab-btn"
-        onclick="pywebview.api.open_url('https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD/releases/latest')"><svg
-        class="ab-btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span
-        class="ab-btn-copy">What's new</span><svg class="ab-ext"
-        viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-        stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+      <div class="ab-project-links">
+        <button class="ab-btn" onclick="pywebview.api.open_url('https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD')"><svg
+          class="ab-btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z"/></svg><span
+          class="ab-btn-copy">Home Page</span><svg class="ab-ext" viewBox="0 0 24 24"
+          width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+        <button class="ab-btn"
+          onclick="pywebview.api.open_url('https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD/releases/latest')"><svg
+          class="ab-btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span
+          class="ab-btn-copy">What's new</span><svg class="ab-ext"
+          viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+      </div>
     </div>
-    </div>
-    <div class="ab-support">
-      <h3 class="ab-support-head"><svg class="" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path
-        d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>Support Development</h3>
-      <div class="ab-support-sub">Your support helps build a better future for EZi.</div>
-      <div class="ab-support-grid">
-        <a class="ab-support-badge" href="https://paypal.me/tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="PayPal">
-          <img src="https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="PayPal" height="28"></a>
-        <a class="ab-support-badge" href="https://buymeacoffee.com/tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="Buy Me a Coffee">
-          <img src="https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&amp;logo=buy-me-a-coffee&amp;logoColor=black" alt="Buy Me a Coffee" height="28"></a>
-        <a class="ab-support-badge" href="https://github.com/sponsors/Tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="GitHub Sponsors">
-          <img src="https://img.shields.io/badge/Sponsor-30363D?style=for-the-badge&amp;logo=GitHub-Sponsors&amp;logoColor=white" alt="GitHub Sponsors" height="28"></a>
+    <div class="ab-ivo-footer">
+      <div class="ab-ivo-left"><svg class="ab-ivo-logo" viewBox="0 0 115.71 90" aria-hidden="true" focusable="false"><path fill="#43A25A" d="M48.21 45c0,1.71 0.68,3.34 1.89,4.55 1.21,1.21 2.84,1.88 4.54,1.88l6.43 0c1.71,-0 3.34,-0.68 4.55,-1.89 1.21,-1.21 1.88,-2.84 1.88,-4.54l0 -38.57c-0,-1.71 -0.68,-3.34 -1.89,-4.55 -1.21,-1.21 -2.84,-1.88 -4.54,-1.88l-6.43 0c-1.71,0 -3.34,0.68 -4.55,1.89 -1.21,1.21 -1.88,2.84 -1.88,4.54l0 38.57zm53.1 45l-86.91 0c-3.82,0 -7.48,-1.51 -10.18,-4.21 -2.7,-2.7 -4.22,-6.38 -4.22,-10.19l0 -48.34c-0,-3.82 1.51,-7.48 4.21,-10.18 2.7,-2.7 6.37,-4.22 10.19,-4.22l24.17 0 0 19.28 -19.28 0 0 38.57 77.14 0 0 -38.57 -18.81 0 0 -19.28 23.7 0c3.82,-0 7.48,1.51 10.18,4.21 2.7,2.7 4.22,6.38 4.22,10.19l0 48.34c0,3.82 -1.51,7.48 -4.21,10.18 -2.7,2.7 -6.37,4.22 -10.19,4.22z"/></svg><span>Made with love by <b>ivo</b>, a.k.a. <a class="ab-link" href="https://github.com/Tavris1" onclick="pywebview.api.open_url(this.href);return false" title="github.com/Tavris1"><b>Tavris1</b></a></span></div>
+      <div class="ab-ivo-badges">
+        <a class="ab-support-badge" href="https://paypal.me/tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="Support Ivo on PayPal"><img src="https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="PayPal" height="22"></a>
+        <a class="ab-support-badge" href="https://buymeacoffee.com/tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="Buy Ivo a Coffee"><img src="https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&amp;logo=buy-me-a-coffee&amp;logoColor=black" alt="Buy Me a Coffee" height="22"></a>
+        <a class="ab-support-badge" href="https://github.com/sponsors/Tavris1" onclick="pywebview.api.open_url(this.href); return false;" title="Sponsor Ivo on GitHub"><img src="https://img.shields.io/badge/Sponsor-30363D?style=for-the-badge&amp;logo=GitHub-Sponsors&amp;logoColor=white" alt="GitHub Sponsors" height="22"></a>
       </div>
     </div>
   </div>`;
 
   showModal('', '',
-    `<div class="cs-wrap">${tabBar}<div class="cs-content" id="cs-content"><div class="cs-title" id="cs-title">System Info</div><div class="cs-nomatch" id="cs-nomatch">No settings found</div>${tabGeneral}${tabAddons}${tabTorch}${tabTools}${tabAppearance}${tabAdvanced}${tabPixaroma}${tabWtivo}${tabAbout}</div></div>`,
+    `<div class="cs-wrap">${tabBar}<div class="cs-content" id="cs-content"><div class="cs-title" id="cs-title">System Info</div><div class="cs-nomatch" id="cs-nomatch">No settings found</div>${tabGeneral}${tabAddons}${tabTorch}${tabTools}${tabAppearance}${tabAdvanced}${tabLunarHour}${tabPixaroma}${tabAbout}</div></div>`,
     [
       { label: 'Apply', cls: 'primary', noClose: true, action: _applySettings },
-      { label: 'Close', cls: '', action: () => {} },
+      { label: 'Close', cls: '', action: () => { applyTheme(eziSettings.theme || 'amd'); } },
     ]
   );
 
@@ -2883,7 +2985,7 @@ function show_settings() {
   document.getElementById('modal-box').classList.add('ezi-settings');
   _csInitSearch();
 
-  ['general','addons','torch','tools','appearance','advanced','pixaroma','wtivo','about'].forEach(t => {
+  ['general','addons','torch','tools','appearance','advanced','lunarhour','pixaroma','about'].forEach(t => {
     const btn = document.getElementById('stabtn-'+t);
     if (btn) btn.addEventListener('click', () => {
       _showTab(t);
@@ -2954,6 +3056,7 @@ function show_settings() {
     document.getElementById(tabId).addEventListener('click', function(e) {
       const row = e.target.closest('.bat-clickable');
       if (!row || !row.dataset.bat || row.classList.contains('bat-missing')) return;
+      applyTheme(eziSettings.theme || 'amd');
       document.getElementById('modal-overlay').classList.remove('active');
       pywebview.api.run_bat(row.dataset.bat);
     });
@@ -3404,7 +3507,7 @@ function show_settings() {
       });
     };
     btns.insertBefore(copyBtn, btns.firstChild);
-    const activeTab = ['general','addons','torch','tools','appearance','advanced','pixaroma','wtivo','about'].find(t => {
+    const activeTab = ['general','addons','torch','tools','appearance','advanced','pixaroma','lunarhour','about'].find(t => {
       const el = document.getElementById('stab-'+t);
       return el && el.style.display !== 'none';
     }) || 'general';
@@ -3574,6 +3677,7 @@ function _eziExtBarSync() {
     t.title = _eziExtState.title || '';
     t.style.display = on && _eziExtState.title ? '' : 'none';
   }
+  if (typeof _eziSyncLeftGroup === 'function') _eziSyncLeftGroup();
 }
 function __eziExtViewState(active, title) {
   _eziExtState.active = !!active;
@@ -4520,11 +4624,11 @@ function saveLog() {
 })();
 function eziLazyTip(btn) {
   if (!btn) return;
-  var tip = btn.getAttribute('data-tip') || '';
   btn.removeAttribute('title');
   btn.addEventListener('pointermove', function() {
     if (window.__eziTooltips === false) return;
-    if (!btn.hasAttribute('title')) btn.setAttribute('title', tip);
+    var tip = btn.getAttribute('data-tip') || '';
+    if (tip && btn.getAttribute('title') !== tip) btn.setAttribute('title', tip);
   });
   btn.addEventListener('pointerleave', function() { btn.removeAttribute('title'); });
   btn.addEventListener('pointerdown', function() { btn.removeAttribute('title'); });
@@ -4699,7 +4803,7 @@ function screenshotFull(fullW, fullH) {
   var w = fullW || window.innerWidth;
   var h = fullH || window.innerHeight;
   if (_cropMode === 'video') {
-    pywebview.api.start_recording(0, 0, w, h, _recFps);
+    pywebview.api.start_recording(0, 0, w, h, _recFps).catch(function() { _cropPending = false; });
   } else {
     pywebview.api.screenshot(0, 0, w, h)
       .finally(function() { _cropPending = false; });
@@ -4821,15 +4925,13 @@ function show_ezi_updated(version) {
 
 function show_upstream_update(version, basedOn, url) {
   // Ivo's original EZi has a newer release than the one this AMD edition is built on.
-  const notice = document.getElementById('upstream-notice');
-  const msg = document.getElementById('upstream-msg');
-  msg.textContent = '\u2605 Ivo released EZi ' + version;
-  msg.title = 'ComfyUI-Easy-Install by Ivo ' + version + ' is out. This AMD edition is built on ' + basedOn
-    + '; the AMD edition gets its changes in a later update.';
-  const btn = document.getElementById('upstream-notes-btn');
-  btn.title = url;
+  const btn = document.getElementById('upstream-btn');
+  if (!btn) return;
+  btn.textContent = '\u2605 Ivo';
+  btn.setAttribute('data-tip', 'Ivo released EZi ' + version + ' (built on ' + basedOn + ') \u2014 click for Release Notes');
   btn.onclick = function() { pywebview.api.open_url(url); };
-  notice.style.display = 'flex';
+  btn.style.display = 'inline-flex';
+  if (typeof _eziSyncLeftGroup === 'function') _eziSyncLeftGroup();
 }
 
 function doEziUpdate() {
@@ -4879,31 +4981,40 @@ function updateShades(x, y, w, h) {
 
 const OVERLAY_TOP = 32;
 
-overlay.addEventListener("mousedown", e => {
-  if (e.target !== overlay) return;
-  cropStart = {x: e.clientX, y: Math.max(e.clientY, OVERLAY_TOP)};
+function _cropPt(e) {
+  return {
+    x: Math.min(Math.max(e.clientX, 0), window.innerWidth),
+    y: Math.min(Math.max(e.clientY, OVERLAY_TOP), window.innerHeight)
+  };
+}
+
+overlay.addEventListener("pointerdown", e => {
+  if (e.target !== overlay || e.button !== 0) return;
+  cropStart = _cropPt(e);
+  try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
   shadeT.style.cssText = shadeB.style.cssText = shadeL.style.cssText = shadeR.style.cssText = "";
   document.getElementById('crop-hint').style.display = 'none';
 });
 
-overlay.addEventListener("mousemove", e => {
+overlay.addEventListener("pointermove", e => {
   if (!cropStart) return;
-  const rawY = Math.max(e.clientY, OVERLAY_TOP);
-  const x = Math.min(e.clientX, cropStart.x);
-  const y = Math.min(rawY, cropStart.y);
-  const w = Math.abs(e.clientX - cropStart.x);
-  const h = Math.abs(rawY - cropStart.y);
+  const p = _cropPt(e);
+  const x = Math.min(p.x, cropStart.x);
+  const y = Math.min(p.y, cropStart.y);
+  const w = Math.abs(p.x - cropStart.x);
+  const h = Math.abs(p.y - cropStart.y);
   cropSel.style.cssText = `left:${x}px;top:${y - OVERLAY_TOP}px;width:${w}px;height:${h}px;`;
   updateShades(x, y - OVERLAY_TOP, w, h);
 });
 
-overlay.addEventListener("mouseup", e => {
+overlay.addEventListener("pointerup", e => {
   if (!cropStart) return;
-  const rawY = Math.max(e.clientY, OVERLAY_TOP);
-  const x = Math.min(e.clientX, cropStart.x);
-  const y = Math.min(rawY, cropStart.y);
-  const w = Math.abs(e.clientX - cropStart.x);
-  const h = Math.abs(rawY - cropStart.y);
+  try { overlay.releasePointerCapture(e.pointerId); } catch (_) {}
+  const p = _cropPt(e);
+  const x = Math.min(p.x, cropStart.x);
+  const y = Math.min(p.y, cropStart.y);
+  const w = Math.abs(p.x - cropStart.x);
+  const h = Math.abs(p.y - cropStart.y);
   cropStart = null;
   var _fullW = window.innerWidth, _fullH = window.innerHeight;
   overlay.classList.remove("active");
@@ -4912,7 +5023,8 @@ overlay.addEventListener("mouseup", e => {
   _cropPending = true;
   if (w > 5 && h > 5) {
     if (_cropMode === 'video') {
-      pywebview.api.start_recording(Math.round(x), Math.round(y), Math.round(w), Math.round(h), _recFps);
+      pywebview.api.start_recording(Math.round(x), Math.round(y), Math.round(w), Math.round(h), _recFps)
+        .catch(function() { _cropPending = false; });
     } else {
       pywebview.api.screenshot(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
         .finally(function() { _cropPending = false; });
@@ -4924,7 +5036,18 @@ overlay.addEventListener("mouseup", e => {
 });
 
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { cropStart = null; overlay.classList.remove("active"); _resetShellFloat(); }
+  if (e.key === "Escape") {
+    if (overlay.classList.contains("active")) {
+      cropStart = null; overlay.classList.remove("active"); _resetShellFloat();
+      return;
+    }
+    const mov = document.getElementById("modal-overlay");
+    const mbox = document.getElementById("modal-box");
+    if (mov && mov.classList.contains("active") && mbox && mbox.classList.contains("ezi-settings")) {
+      applyTheme(eziSettings.theme || "amd");
+      mov.classList.remove("active");
+    }
+  }
 });
 
 document.getElementById('settings-btn').addEventListener('click', function(e) {
@@ -4960,6 +5083,7 @@ document.getElementById('settings-btn').addEventListener('click', function(e) {
   ov.addEventListener('click', function (e) {
     var box = document.getElementById('modal-box');
     if (e.target === ov && downOnBackdrop && box && box.classList.contains('ezi-settings')) {
+      applyTheme(eziSettings.theme || 'amd');
       ov.classList.remove('active');
     }
     downOnBackdrop = false;
@@ -5125,6 +5249,26 @@ eziLazyTip(document.getElementById('detach-btn'));
 eziLazyTip(document.getElementById('menu-btn'));
 eziLazyTip(document.getElementById('reload-btn'));
 eziLazyTip(document.getElementById('restart-btn'));
+eziLazyTip(document.getElementById('ext-back-btn'));
+eziLazyTip(document.getElementById('upstream-btn'));
+function _eziSyncLeftGroup() {
+  var lg = document.getElementById('left-group');
+  if (!lg) return;
+  var kids = Array.prototype.slice.call(lg.children);
+  var vis = kids.filter(function(el) { return el.style.display !== 'none' && getComputedStyle(el).display !== 'none'; });
+  kids.forEach(function(el) { el.classList.remove('lg-first', 'lg-last', 'lg-item-next'); });
+  vis.forEach(function(el, i) {
+    if (i === 0) el.classList.add('lg-first');
+    if (i === vis.length - 1) el.classList.add('lg-last');
+    if (i > 0) el.classList.add('lg-item-next');
+  });
+}
+(function() {
+  var lg = document.getElementById('left-group');
+  if (!lg) return;
+  _eziSyncLeftGroup();
+  new MutationObserver(_eziSyncLeftGroup).observe(lg, { attributes: true, subtree: true, attributeFilter: ['style'] });
+})();
 function updateDetachBtn() {
   var b = document.getElementById('detach-btn');
   if (b) b.style.display = !window.__consoleDetached ? 'inline-flex' : 'none';
@@ -5132,6 +5276,7 @@ function updateDetachBtn() {
   var mw = document.getElementById('menu-wrap');
   if (mw) mw.style.display = vis ? '' : 'none';
   if (!vis && window.__eziCloseSelMenu) window.__eziCloseSelMenu();
+  if (typeof _eziSyncLeftGroup === 'function') _eziSyncLeftGroup();
 }
 function detachConsole() {
   if (window.__consoleDetached) return;

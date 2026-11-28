@@ -49,6 +49,9 @@ def main() -> int:
     site = install / "python_embeded/Lib/site-packages"
     if not args.skip_build:
         env = dict(os.environ, PYTORCH_ROCM_ARCH=";".join(ARCHITECTURES), EZI_BUILD_FROM_SOURCE="1")
+        bitcode = site / "_rocm_sdk_devel/lib/llvm/amdgcn/bitcode"
+        if bitcode.is_dir() and not (site / "_rocm_sdk_devel/amdgcn/bitcode").is_dir():
+            env.setdefault("HIP_DEVICE_LIB_PATH", str(bitcode))
         subprocess.run([str(py), str(install / "amd/install_wtivo_group.py"), "boomercyb"],
                        cwd=install, env=env, check=True)
     probe = "import sys, torch, json; print(json.dumps([torch.__version__, torch.version.hip, '%d.%d' % sys.version_info[:2]]))"

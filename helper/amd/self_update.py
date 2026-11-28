@@ -139,10 +139,23 @@ def plan(root, entries, old_manifest):
     return write, keep, current, merged
 
 
-def apply(root, entries, write, keep):
+def retired_files(root, entries, old_manifest):
+    """Shipped files from the previous manifest that were removed in this release and not edited by the user."""
+    old_hashes = old_manifest.get('files', {})
+    retire = []
+    for name, old_hash in sorted(old_hashes.items()):
+        if name in entries or name in USER_STATE or name == MANIFEST:
+            continue
+        target = root / name
+        if target.is_file() and not target.is_symlink() and sha256(target.read_bytes()) == old_hash:
+            retire.append(name)
+    return retire
+
+
+def apply(root, entries, write, keep, retire=()):
     backup = root / 'amd/update-backups' / datetime.now().strftime('%Y%m%d-%H%M%S')
     replaced, created = [], []
-    for name in write + keep:
+    for name in list(write) + list(keep) + list(retire):
         target = (root / name)
         if not target.resolve().is_relative_to(root.resolve()):
             raise RuntimeError('Update path escapes this installation: ' + name)
@@ -152,8 +165,13 @@ def apply(root, entries, write, keep):
         for name in write:
             target = root / name
             if name == SELF_BAT:
+                if target.is_file():
+                    saved = backup / name
+                    saved.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(target, saved)
                 # cmd.exe is still reading this batch file; it swaps itself in afterwards.
                 target = target.with_name(target.name + '.new')
+                created.append(target)
             elif target.is_file():
                 saved = backup / name
                 saved.parent.mkdir(parents=True, exist_ok=True)
@@ -169,16 +187,28 @@ def apply(root, entries, write, keep):
             except OSError:
                 temporary.unlink(missing_ok=True)
                 raise
+        for name in retire:
+            target = root / name
+            if target.is_file():
+                saved = backup / name
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, saved)
+                replaced.append(name)
+                target.unlink()
         for name in keep:
-            (root / (name + '.new')).write_bytes(entries[name])
+            new_file = root / (name + '.new')
+            created.append(new_file)
+            new_file.write_bytes(entries[name])
     except OSError:
         # Put back every file replaced so far and remove the new ones.
         for name in replaced:
-            shutil.copy2(backup / name, root / name)
+            dst = root / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(backup / name, dst)
         for target in created:
             target.unlink(missing_ok=True)
         raise
-    return backup if replaced else None
+    return backup if (replaced or (backup / SELF_BAT).is_file()) else None
 
 
 BUNDLED_EXTENSIONS = 'preset-files/ComfyUI/custom_nodes'
@@ -186,36 +216,48 @@ BUNDLED_EXTENSIONS = 'preset-files/ComfyUI/custom_nodes'
 
 def sync_bundled_extensions(root):
     """Copy the frontend extensions Easy Install ships (ComfyUI-Shape, ComfyUI-RunBar-AMD,
-    ComfyUI-Blank-Default-AMD) into ComfyUI/custom_nodes, so an update reaches ComfyUI without running Update
-    ComfyUI first."""
+    ComfyUI-Blank-Default-AMD, ComfyUI-EZi-Console-Filter) into ComfyUI/custom_nodes, removing stale files."""
     source, target = root / BUNDLED_EXTENSIONS, root / 'ComfyUI/custom_nodes'
     if not source.is_dir() or not target.is_dir():
         return []
     synced = []
     for extension in sorted(p for p in source.iterdir() if p.is_dir()):
+        dst_ext = target / extension.name
         try:
-            shutil.copytree(extension, target / extension.name, dirs_exist_ok=True)
+            expected_rel = {p.relative_to(extension) for p in extension.rglob('*')
+                            if p.is_file() and '__pycache__' not in p.parts}
+            shutil.copytree(extension, dst_ext, dirs_exist_ok=True)
+            for existing in sorted(dst_ext.rglob('*'), key=lambda p: len(p.parts), reverse=True):
+                if '__pycache__' in existing.parts:
+                    continue
+                if existing.is_file() and existing.relative_to(dst_ext) not in expected_rel:
+                    existing.unlink(missing_ok=True)
+                elif existing.is_dir() and existing != dst_ext:
+                    try:
+                        existing.rmdir()
+                    except OSError:
+                        pass
             synced.append(extension.name)
         except OSError as error:
             print(f'Could not refresh {extension.name}: {error}', flush=True)
     return synced
 
 
-HELPERS = ('amd/self_update.py', 'amd/launcher_args.py')
-
-
-def run_new_updater(root, entries, release_zip):
+def run_new_updater(root, entries, release_zip, force=False):
     """Let the release's own updater apply it, so its file handling is the one used."""
     print('Running the updater from the new release...', flush=True)
     with tempfile.TemporaryDirectory(prefix='ezi-update-') as directory:
         directory = Path(directory)
-        for name in HELPERS:
-            if name in entries:
-                (directory / Path(name).name).write_bytes(entries[name])
+        for name, data in entries.items():
+            if name.startswith('amd/') and '/' not in name[4:] and name.endswith(('.py', '.json')):
+                (directory / Path(name).name).write_bytes(data)
         archive = directory / 'release.zip'
         archive.write_bytes(release_zip)
-        return subprocess.run([sys.executable, str(directory / 'self_update.py'), '--from-zip', str(archive),
-                               '--root', str(root), '--no-handoff']).returncode
+        cmd = [sys.executable, str(directory / 'self_update.py'), '--from-zip', str(archive),
+               '--root', str(root), '--no-handoff']
+        if force:
+            cmd.append('--force')
+        return subprocess.run(cmd).returncode
 
 
 def update(root=ROOT, force=False, release_zip=None, tag=None, handoff=True):
@@ -233,11 +275,13 @@ def update(root=ROOT, force=False, release_zip=None, tag=None, handoff=True):
         release_zip = fetch(url)
     entries = helper_entries(release_zip)
     if handoff and entries.get('amd/self_update.py') not in (None, Path(__file__).read_bytes()):
-        return run_new_updater(root, entries, release_zip)
+        return run_new_updater(root, entries, release_zip, force=force)
     write, keep, current, merged = plan(root, entries, old_manifest)
-    backup = apply(root, {**entries, **merged}, write, keep)
+    retire = retired_files(root, entries, old_manifest)
+    backup = apply(root, {**entries, **merged}, write, keep, retire=retire)
     synced = sync_bundled_extensions(root)
-    print(f'Updated {len(write)} file(s); {len(current)} already current.')
+    extra_msg = f'; {len(retire)} retired file(s) removed' if retire else ''
+    print(f'Updated {len(write)} file(s); {len(current)} already current{extra_msg}.')
     if synced:
         print('Bundled ComfyUI extensions refreshed:', ', '.join(synced))
     if backup:

@@ -4,9 +4,13 @@ from pathlib import Path
 import shutil
 import sys
 from bundles import BNB, pip, constraints
+from windows_tools import comfyui_running
 ROOT = Path(__file__).resolve().parent.parent
 
 def toggle(root=ROOT, disable=False):
+    if comfyui_running(root):
+        print('ComfyUI is running. Close it, then toggle bitsandbytes again.')
+        raise SystemExit(3)
     site = root / 'python_embeded/Lib/site-packages'
     saved = root / 'amd/disabled-packages/bitsandbytes'
     active = site / 'bitsandbytes'

@@ -39,22 +39,36 @@ def activate(root):
     data = json.loads((bundle / 'bundle.json').read_text(encoding='utf-8'))
     if not data.get('verified'):
         raise ValueError('Missing GPU verification receipt')
-    input('Close EZi Desktop and all Python processes for this installation, then press Enter to switch: ')
-    for process in psutil.process_iter(['exe']):
-        try:
-            exe = process.info['exe']
-            if exe and Path(exe).resolve().is_relative_to(active.resolve()):
-                raise RuntimeError('Python is still running in the active bundle. Close it before switching.')
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
+    while True:
+        input('Close EZi Desktop and all Python processes for this installation, then press Enter to switch: ')
+        busy = False
+        for process in psutil.process_iter(['exe']):
+            try:
+                exe = process.info['exe']
+                if exe and Path(exe).resolve().is_relative_to(active.resolve()):
+                    busy = True
+                    break
+            except (psutil.Error, OSError, ValueError):
+                continue
+        if not busy:
+            break
+        print('Python is still running in the active bundle. Close it and press Enter again (or Ctrl+C to cancel).')
     if backup.exists() or stage.exists():
         raise RuntimeError('Backup collision or an earlier staged switch exists; inspect before retrying.')
     shutil.copytree(bundle / 'python_embeded', stage)
     (stage / 'python312._pth').write_text(PTH, encoding='ascii')
     backup.mkdir()
-    shutil.copy2(root / 'amd/active-bundle.json', backup / 'bundle.json')
-    shutil.copy2(root / 'amd/amd-constraints.txt', backup / 'amd-constraints.txt')
-    active.rename(backup / 'python_embeded')
+    try:
+        if (root / 'amd/active-bundle.json').is_file():
+            shutil.copy2(root / 'amd/active-bundle.json', backup / 'bundle.json')
+        if (root / 'amd/amd-constraints.txt').is_file():
+            shutil.copy2(root / 'amd/amd-constraints.txt', backup / 'amd-constraints.txt')
+        active.rename(backup / 'python_embeded')
+    except OSError:
+        shutil.rmtree(stage, ignore_errors=True)
+        if not (backup / 'python_embeded').exists():
+            shutil.rmtree(backup, ignore_errors=True)
+        raise
     try:
         stage.rename(active)
         shutil.copy2(bundle / 'bundle.json', root / 'amd/active-bundle.json')
@@ -63,8 +77,10 @@ def activate(root):
         if active.exists():
             active.rename(stage)
         (backup / 'python_embeded').rename(active)
-        shutil.copy2(backup / 'bundle.json', root / 'amd/active-bundle.json')
-        shutil.copy2(backup / 'amd-constraints.txt', root / 'amd/amd-constraints.txt')
+        if (backup / 'bundle.json').is_file():
+            shutil.copy2(backup / 'bundle.json', root / 'amd/active-bundle.json')
+        if (backup / 'amd-constraints.txt').is_file():
+            shutil.copy2(backup / 'amd-constraints.txt', root / 'amd/amd-constraints.txt')
         raise
     pending.unlink()
     print('Bundle switched. Previous environment saved for rollback. Restart EZi Desktop.')

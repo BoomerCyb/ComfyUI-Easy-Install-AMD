@@ -89,11 +89,29 @@ def destination(root, name):
     raise RuntimeError('Unexpected path in the prebuilt archive: ' + name)
 
 
+def _rollback_extract(tops, moved, backup):
+    for top in tops:
+        if top.is_dir() and not top.is_symlink():
+            shutil.rmtree(top, ignore_errors=True)
+        else:
+            top.unlink(missing_ok=True)
+    for top, saved in reversed(moved):
+        if saved.exists():
+            top.parent.mkdir(parents=True, exist_ok=True)
+            saved.rename(top)
+    if backup:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def extract(root, archive):
-    """Replace the native folders with the archive's, keeping the old ones until it has all succeeded."""
+    """Replace the native folders with the archive's, keeping the old ones until verification succeeds."""
     with zipfile.ZipFile(archive) as z:
         members = [(info, *destination(root, info.filename)) for info in z.infolist() if not info.is_dir()]
         tops = sorted({top for _, _, top in members})
+        if any(top == root / SITE / 'cumesh' for top in tops):
+            for dist in sorted((root / SITE).glob('cumesh-*.dist-info')):
+                if dist not in tops:
+                    tops.append(dist)
         backup = root / 'amd/prebuilt-backup' / datetime.now().strftime('%Y%m%d-%H%M%S')
         moved = []
         try:
@@ -108,12 +126,9 @@ def extract(root, archive):
                 with z.open(info) as source, open(target, 'wb') as out:
                     shutil.copyfileobj(source, out)
         except Exception:
-            for top in tops:
-                shutil.rmtree(top, ignore_errors=True)
-            for top, saved in moved:
-                saved.rename(top)
+            _rollback_extract(tops, moved, backup)
             raise
-    return backup if moved else None
+    return (backup if moved else None), tops, moved
 
 
 def self_test(py, root, env):
@@ -161,11 +176,14 @@ def install(root, py, env):
     if not entry:
         print('Building from source:', reason, flush=True)
         return False
+    backup, tops, moved = None, [], []
     try:
         archive = download(entry, root / 'amd/downloads')
-        backup = extract(root, archive)
+        backup, tops, moved = extract(root, archive)
         self_test(py, root, env)
-    except Exception as error:  # any failure: the source build replaces whatever was installed
+    except Exception as error:  # any failure: restore previous native files so source build starts clean
+        if tops or moved:
+            _rollback_extract(tops, moved, backup)
         print('Prebuilt nodes could not be used (' + str(error) + '); building from source instead.', flush=True)
         return False
     print(f'Installed prebuilt native modules for PyTorch {entry["torch"]} ({len(entry["architectures"])} GPU '

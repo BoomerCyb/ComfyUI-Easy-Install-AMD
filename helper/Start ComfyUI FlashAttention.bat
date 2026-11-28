@@ -1,7 +1,7 @@
 @echo off
 set "PSModulePath="
 cd /d "%~dp0"
-.\python_embeded\python.exe amd\runtime.py --auto-launch --disable-api-nodes --cache-lru 20 --disable-smart-memory --disable-pinned-memory --enable-manager --enable-manager-legacy-ui --disable-triton-backend --enable-dynamic-vram --use-flash-attention
+.\python_embeded\python.exe amd\runtime.py --auto-launch --disable-api-nodes --cache-lru 20 --disable-pinned-memory --enable-manager --enable-manager-legacy-ui --enable-triton-backend --enable-dynamic-vram --use-flash-attention
 if errorlevel 1 goto failed
 if "%~1"=="" pause
 exit /b 0

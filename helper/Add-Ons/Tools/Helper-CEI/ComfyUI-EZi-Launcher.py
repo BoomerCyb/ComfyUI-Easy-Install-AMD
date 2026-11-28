@@ -1,4 +1,4 @@
-VERSION = '0.1.35-amd'
+VERSION = '0.1.36-amd'
 
 import glob
 import os
@@ -21,7 +21,15 @@ EZI_PY     = os.path.join(SCRIPT_DIR, 'ComfyUI-EZi.py')
 def root(name):
     return os.path.join(ROOT_DIR, name)
 
-ADDONS_DIR = root('Add-ons')
+def _pythonw():
+    for candidate in (
+        os.path.join(ROOT_DIR, 'python_embeded', 'pythonw.exe'),
+        os.path.join(ROOT_DIR, 'python_embeded', 'python.exe'),
+        re.sub(r'(?i)python\.exe$', 'pythonw.exe', sys.executable),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return sys.executable
 
 def attention_available(module):
     # Whether the package is installed. Importing it to find out loads PyTorch, which
@@ -32,6 +40,25 @@ def attention_available(module):
 
 HAS_SAGE  = attention_available('sageattention')
 HAS_FLASH = attention_available('flash_attn')
+
+AUTOTUNE_BAT     = 'Start ComfyUI Auto-Tuned.bat'
+AUTOTUNE_PROFILE = os.path.join(SCRIPT_DIR, 'autotune_profile.json')
+
+def has_autotuned():
+    return os.path.isfile(root(AUTOTUNE_BAT))
+
+def autotune_summary():
+    if not has_autotuned():
+        return 'Not tuned yet'
+    try:
+        with open(AUTOTUNE_PROFILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        summary = str(data.get('summary') or '').strip()
+        if summary:
+            return summary
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return 'Ready'
 
 HAS_DESK_SAGE  = HAS_SAGE and os.path.exists(root('Start ComfyUI SageAttention.bat'))
 HAS_DESK_FLASH = HAS_FLASH and os.path.exists(root('Start ComfyUI FlashAttention.bat'))
@@ -266,10 +293,12 @@ ID_CLOSE      = 1
 ID_VERSION    = 2
 ID_EZI_DESK     = 10
 ID_KITCHEN_DESK = 13
+ID_TUNED_DESK   = 14
 ID_SAGE_DESK    = 11
 ID_FLASH_DESK   = 12
 ID_EZI_BROW     = 20
 ID_KITCHEN_BROW = 23
+ID_TUNED_BROW   = 24
 ID_SAGE_BROW    = 21
 ID_FLASH_BROW   = 22
 
@@ -289,16 +318,18 @@ ID_SNAP_PICK      = 62
 
 ID_MODE_BROWSER   = 50
 ID_MODE_HYBRID    = 51
-ID_TRITON         = 46
+ID_AUTOTUNE       = 46
 
 ID_SC_EZI_DESK     = 110
 ID_SC_SAGE_DESK    = 111
 ID_SC_FLASH_DESK   = 112
 ID_SC_KITCHEN_DESK = 113
+ID_SC_TUNED_DESK   = 114
 ID_SC_EZI_BROW     = 120
 ID_SC_SAGE_BROW    = 121
 ID_SC_FLASH_BROW   = 122
 ID_SC_KITCHEN_BROW = 123
+ID_SC_TUNED_BROW   = 124
 
 ID_SC_UPD_COMFY  = 130
 
@@ -307,17 +338,19 @@ SHORTCUT_META = {
     ID_SC_SAGE_DESK:    (ID_SAGE_DESK,    'ComfyUI-EZi-Desktop.ico', 'ComfyUI-Easy-Install-AMD SageAttention'),
     ID_SC_FLASH_DESK:   (ID_FLASH_DESK,   'ComfyUI-EZi-Desktop.ico', 'ComfyUI-Easy-Install-AMD FlashAttention'),
     ID_SC_KITCHEN_DESK: (ID_KITCHEN_DESK, 'ComfyUI-EZi-Desktop.ico', 'ComfyUI-Easy-Install-AMD KitchenAttention'),
+    ID_SC_TUNED_DESK:   (ID_TUNED_DESK,   'ComfyUI-EZi-Desktop.ico', 'ComfyUI-Easy-Install-AMD Auto-Tuned'),
     ID_SC_EZI_BROW:     (ID_EZI_BROW,     'ComfyUI-EZi.ico',         'ComfyUI-EZi'),
     ID_SC_SAGE_BROW:    (ID_SAGE_BROW,    'ComfyUI-Sage.ico',        'ComfyUI-SA'),
     ID_SC_FLASH_BROW:   (ID_FLASH_BROW,   'ComfyUI-Flash.ico',       'ComfyUI-FA'),
     ID_SC_KITCHEN_BROW: (ID_KITCHEN_BROW, 'ComfyUI-Kitchen.ico',     'ComfyUI-KA'),
+    ID_SC_TUNED_BROW:   (ID_TUNED_BROW,   'ComfyUI-AutoTuned.ico',   'ComfyUI-AT'),
 }
 
 ARROW_COLOR_CAT = {}
 for _sc_id, _sc_meta in SHORTCUT_META.items():
     _main_id = _sc_meta[0]
     ARROW_COLOR_CAT[_sc_id] = (
-        'desk' if _main_id in (ID_EZI_DESK, ID_SAGE_DESK, ID_FLASH_DESK, ID_KITCHEN_DESK) else 'brow'
+        'desk' if _main_id in (ID_EZI_DESK, ID_SAGE_DESK, ID_FLASH_DESK, ID_KITCHEN_DESK, ID_TUNED_DESK) else 'brow'
     )
 
 WM_APP_CLOSE = 0x8001
@@ -350,10 +383,12 @@ class TOOLINFOW(ctypes.Structure):
     ]
 
 BTN_META = {
+    ID_TUNED_DESK:     ('Auto-Tuned',      'desk'),
     ID_EZI_DESK:       ('ComfyUI EZi',     'desk'),
     ID_KITCHEN_DESK:   ('KitchenAttn',     'desk'),
     ID_SAGE_DESK:      ('SageAttn',        'desk'),
     ID_FLASH_DESK:     ('FlashAttn',       'desk'),
+    ID_TUNED_BROW:     ('Auto-Tuned',      'brow'),
     ID_EZI_BROW:       ('ComfyUI EZi',     'brow'),
     ID_KITCHEN_BROW:   ('KitchenAttn',     'brow'),
     ID_SAGE_BROW:      ('SageAttn',        'brow'),
@@ -382,6 +417,9 @@ INSTALL_BTN_STATE = {
     ID_SAGE_BROW:  lambda: not HAS_BROW_SAGE,
     ID_FLASH_BROW: lambda: not HAS_BROW_FLASH,
 }
+
+def is_untuned_state(btn_id):
+    return btn_id in (ID_TUNED_DESK, ID_TUNED_BROW) and not has_autotuned()
 
 def is_install_state(btn_id):
     fn = INSTALL_BTN_STATE.get(btn_id)
@@ -604,10 +642,7 @@ def open_folder_async(resolver):
 
 
 def launch_ezi(adv=False):
-    pythonw = os.path.join(ROOT_DIR, 'python_embeded', 'pythonw.exe')
-    if not os.path.exists(pythonw):
-        pythonw = re.sub(r'(?i)python\.exe$', 'pythonw.exe', sys.executable)
-    cmd = [pythonw, EZI_PY]
+    cmd = [_pythonw(), EZI_PY]
     if adv:
         cmd.append('--advanced-console')
     proc = subprocess.Popen(cmd, cwd=SCRIPT_DIR, creationflags=0x8)
@@ -627,8 +662,7 @@ def launch_bat(name):
 
 
 def launch_ezi_with_bat(bat_name, adv=False):
-    pythonw = os.path.join(ROOT_DIR, 'python_embeded', 'pythonw.exe')
-    cmd = [pythonw, EZI_PY, bat_name]
+    cmd = [_pythonw(), EZI_PY, bat_name]
     if adv:
         cmd.append('--advanced-console')
     proc = subprocess.Popen(cmd, cwd=SCRIPT_DIR, creationflags=0x8)
@@ -656,38 +690,18 @@ def install_addon(bat_path):
     user32.PostMessageW(g_hwnd, WM_APP_CLOSE, 0, 0)
 
 
-def triton_enabled():
-    try:
-        with open(root('Start ComfyUI.bat'), encoding='utf-8') as handle:
-            args = handle.read()
-        return '--enable-triton-backend' in args and '--disable-triton-backend' not in args
-    except OSError:
-        return False
+def launch_autotuned():
+    if g_mode == 'Desktop':
+        launch_ezi_with_bat(AUTOTUNE_BAT)
+    else:
+        launch_brow(AUTOTUNE_BAT)
 
 
-def triton_label():
-    return 'Triton: On' if triton_enabled() else 'Triton: Off'
-
-
-def toggle_triton():
-    try:
-        result = subprocess.run(
-            [root('python_embeded/python.exe'), root('amd/windows_tools.py'), 'triton'],
-            cwd=ROOT_DIR, capture_output=True, text=True,
-            timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
-    except (OSError, subprocess.SubprocessError) as error:
-        _notice(str(error), title='Triton Toggle Failed')
-        return
-    message = (result.stdout + result.stderr).strip()
-    if result.returncode:
-        # Show the tool's own message (e.g. "ComfyUI is running"), not just the exit status. The launcher's own popup,
-        # not a MessageBox: the launcher closes when a MessageBox takes the focus.
-        _notice(message[-1500:] or f'Exit code {result.returncode}', title='Triton Toggle Failed')
-        return
-    spec = list(g_control_specs[ID_TRITON]); spec[4] = triton_label(); g_control_specs[ID_TRITON] = tuple(spec)
-    user32.SetWindowTextW(g_controls[ID_TRITON], spec[4])
-    user32.InvalidateRect(g_controls[ID_TRITON], None, False)
-    _notice(message, title='Triton Backend')
+def run_autotune():
+    action = _AutoTunePopup().show()
+    refresh_controls()
+    if action == 'launch' and has_autotuned():
+        launch_autotuned()
 
 
 SNAP_NAME_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2}-\d{2})_(.+)$')
@@ -819,7 +833,12 @@ import subprocess
 import sys
 from importlib import metadata
 
-PROTECTED = {'torch', 'torchvision', 'torchaudio', 'triton', 'triton-windows', 'pip', 'setuptools', 'wheel'}
+PROTECTED = {
+    'torch', 'torchvision', 'torchaudio', 'triton', 'triton-windows',
+    'rocm', 'rocm-sdk-core', 'rocm-sdk-devel', 'rocm-sdk-libraries-custom',
+    'amd-torch', 'amd-aiter', 'aiter', 'flash-attn', 'sageattention',
+    'bitsandbytes', 'onnx', 'protobuf', 'pip', 'setuptools', 'wheel',
+}
 
 
 def git(repo, *args):
@@ -1000,7 +1019,7 @@ def build_plan(pips, current):
         wanted = key.split('==', 1)[1]
         if have is not None and same(have, wanted):
             unchanged += 1
-        elif name in PROTECTED:
+        elif name in PROTECTED or name.startswith(('rocm-', 'amd-torch')):
             skipped.append((name, have, wanted))
         else:
             todo.append((name, key, have))
@@ -1010,7 +1029,7 @@ def build_plan(pips, current):
 def run_pip(specs):
     command = [sys.executable, '-m', 'pip', 'install', '--no-deps', '--no-input',
                '--disable-pip-version-check']
-    if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'keep_cache.flag')):
+    if not os.path.exists(os.path.join(os.getcwd(), 'Add-Ons', 'Tools', 'Helper-CEI', 'keep_cache.flag')):
         command.append('--no-cache-dir')
     command += specs
     return subprocess.call(command) == 0
@@ -1245,16 +1264,58 @@ def _get_comfy_port():
 
 def _port_busy(port):
     try:
-        result = subprocess.run(
-            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-             f'if (Get-NetTCPConnection -LocalPort {port} -State Listen '
-             f'-ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}'],
-            capture_output=True, timeout=5, creationflags=0x08000000)
-        return result.stdout.decode().strip() == '1'
-    except Exception:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    if port <= 0 or port > 65535:
+        return False
+    if sys.platform == 'win32':
+        try:
+            import struct as _struct_mod
+            iphlpapi = ctypes.WinDLL('iphlpapi', use_last_error=True)
+            target_nbo = socket.htons(port)
+            size = wt.ULONG(0)
+            res = iphlpapi.GetTcpTable(None, ctypes.byref(size), False)
+            if res in (0, 122) and size.value >= 4:
+                buf = (ctypes.c_ubyte * (size.value + 256))()
+                size.value = len(buf)
+                if iphlpapi.GetTcpTable(buf, ctypes.byref(size), False) == 0:
+                    raw = ctypes.string_at(buf, size.value)
+                    (n4,) = _struct_mod.unpack_from('<I', raw, 0)
+                    off = 4
+                    for _ in range(n4):
+                        if off + 20 > len(raw):
+                            break
+                        st, _, lport, _, _ = _struct_mod.unpack_from('<5I', raw, off)
+                        off += 20
+                        if st == 2 and (lport & 0xFFFF) == target_nbo:
+                            return True
+            if hasattr(iphlpapi, 'GetTcp6Table'):
+                size6 = wt.ULONG(0)
+                res6 = iphlpapi.GetTcp6Table(None, ctypes.byref(size6), False)
+                if res6 in (0, 122) and size6.value >= 4:
+                    buf6 = (ctypes.c_ubyte * (size6.value + 512))()
+                    size6.value = len(buf6)
+                    if iphlpapi.GetTcp6Table(buf6, ctypes.byref(size6), False) == 0:
+                        raw6 = ctypes.string_at(buf6, size6.value)
+                        (n6,) = _struct_mod.unpack_from('<I', raw6, 0)
+                        off6 = 4
+                        for _ in range(n6):
+                            if off6 + 52 > len(raw6):
+                                break
+                            st6, lport6 = _struct_mod.unpack_from('<I20xI', raw6, off6)
+                            off6 += 52
+                            if st6 == 2 and (lport6 & 0xFFFF) == target_nbo:
+                                return True
+            return False
+        except Exception:
+            pass
+    try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.settimeout(0.5)
             return probe.connect_ex(('127.0.0.1', port)) == 0
+    except Exception:
+        return False
 
 
 def _notice(text, title='ComfyUI EZi Launcher'):
@@ -1336,8 +1397,10 @@ def launch_update(name, tag):
 
 
 ACTIONS = {
-    ID_TRITON:     lambda: toggle_triton(),
+    ID_AUTOTUNE:   lambda: run_autotune(),
     ID_VERSION:    lambda: os.startfile('https://github.com/BoomerCyb/ComfyUI-Easy-Install-AMD'),
+    ID_TUNED_DESK: lambda: launch_ezi_with_bat(AUTOTUNE_BAT) if has_autotuned() else run_autotune(),
+    ID_TUNED_BROW: lambda: launch_brow(AUTOTUNE_BAT) if has_autotuned() else run_autotune(),
     ID_EZI_DESK:   lambda: launch_ezi(),
     ID_EZI_BROW:   lambda: launch_brow('Start ComfyUI.bat'),
 
@@ -1382,24 +1445,25 @@ ACTIONS = {
 }
 
 
-def create_shortcut(sc_btn_id):
+def create_shortcut(sc_btn_id, close_after=True):
+    global g_creating_shortcut
     meta = SHORTCUT_META.get(sc_btn_id)
     if not meta:
         return
     main_id, ico_name, label = meta
 
     if main_id == ID_EZI_DESK:
-        target   = sys.executable
+        target   = _pythonw()
         args     = '"{}"'.format(EZI_PY)
         work_dir = SCRIPT_DIR
-    elif main_id in (ID_SAGE_DESK, ID_FLASH_DESK, ID_KITCHEN_DESK):
-        pythonw  = os.path.join(ROOT_DIR, 'python_embeded', 'pythonw.exe')
+    elif main_id in (ID_SAGE_DESK, ID_FLASH_DESK, ID_KITCHEN_DESK, ID_TUNED_DESK):
         bat_map_desk = {
             ID_SAGE_DESK:    'Start ComfyUI SageAttention.bat',
             ID_FLASH_DESK:   'Start ComfyUI FlashAttention.bat',
             ID_KITCHEN_DESK: 'Start ComfyUI KitchenAttention.bat',
+            ID_TUNED_DESK:   AUTOTUNE_BAT,
         }
-        target   = pythonw
+        target   = _pythonw()
         args     = '"{}" "{}"'.format(EZI_PY, bat_map_desk[main_id])
         work_dir = SCRIPT_DIR
     else:
@@ -1408,14 +1472,14 @@ def create_shortcut(sc_btn_id):
             ID_SAGE_BROW:    'Start ComfyUI SageAttention.bat',
             ID_FLASH_BROW:   'Start ComfyUI FlashAttention.bat',
             ID_KITCHEN_BROW: 'Start ComfyUI KitchenAttention.bat',
+            ID_TUNED_BROW:   AUTOTUNE_BAT,
         }
         if g_adv:
+            target = _pythonw()
             if main_id == ID_EZI_BROW:
-                target = sys.executable
-                args   = '"{}" --advanced-console'.format(EZI_PY)
+                args = '"{}" --advanced-console'.format(EZI_PY)
             else:
-                target = os.path.join(ROOT_DIR, 'python_embeded', 'pythonw.exe')
-                args   = '"{}" "{}" --advanced-console'.format(EZI_PY, bat_map[main_id])
+                args = '"{}" "{}" --advanced-console'.format(EZI_PY, bat_map[main_id])
             work_dir = SCRIPT_DIR
             label    = label + ' HYBRID'
         else:
@@ -1425,16 +1489,21 @@ def create_shortcut(sc_btn_id):
 
     ico_path = os.path.join(SCRIPT_DIR, ico_name)
 
-    import win32com.client
-    shell = win32com.client.Dispatch('WScript.Shell')
-    desktop = shell.SpecialFolders('Desktop')
-    shortcut = shell.CreateShortcut(os.path.join(desktop, label + '.lnk'))
-    shortcut.TargetPath = target
-    shortcut.Arguments = args
-    shortcut.WorkingDirectory = work_dir
-    shortcut.IconLocation = ico_path + ',0'
-    shortcut.Save()
-    user32.PostMessageW(g_hwnd, WM_APP_CLOSE, 0, 0)
+    g_creating_shortcut = True
+    try:
+        import win32com.client
+        shell = win32com.client.Dispatch('WScript.Shell')
+        desktop = shell.SpecialFolders('Desktop')
+        shortcut = shell.CreateShortcut(os.path.join(desktop, label + '.lnk'))
+        shortcut.TargetPath = target
+        shortcut.Arguments = args
+        shortcut.WorkingDirectory = work_dir
+        shortcut.IconLocation = ico_path + ',0'
+        shortcut.Save()
+    finally:
+        g_creating_shortcut = False
+    if close_after:
+        user32.PostMessageW(g_hwnd, WM_APP_CLOSE, 0, 0)
 
 LOGO_PNG = (
     'iVBORw0KGgoAAAANSUhEUgAAAMAAAADABAMAAACg8nE0AAAAMFBMVEWC382C382C382C382C382C382C382C382C382C382C382C382C'
@@ -1567,6 +1636,12 @@ THEMES = {
         'hover-row': '#1c1c1c', 'text': '#e6e6e6', 'text2': '#a6a6a6', 'text3': '#ffffff',
         'accent': '#ed1c24', 'accent-hover': '#ff4d53', 'accent-bg': '#5c0b0e', 'accent-bg-hover': '#7a0f13',
     },
+    'lunar_hour': {
+        'bg': '#070811', 'bar-bg': '#0d0f1d', 'border': '#1e223d', 'border2': '#2b3158', 'border3': '#434c85',
+        'btn-bg': '#13172e', 'btn-bg2': '#1c2242', 'input-bg': '#070811', 'modal-bg': '#0b0d1a',
+        'hover-row': '#11152a', 'text': '#e2e8f0', 'text2': '#94a3b8', 'text3': '#f8fafc',
+        'accent': '#6366f1', 'accent-hover': '#818cf8', 'accent-bg': '#312e81', 'accent-bg-hover': '#4338ca',
+    },
     'light': {
         'bg': '#f0f2f5', 'bar-bg': '#dde1e7', 'border': '#c8cdd5', 'border2': '#b0b7c0', 'border3': '#8a9199',
         'btn-bg': '#e2e6eb', 'btn-bg2': '#d0d5dc', 'input-bg': '#ffffff', 'modal-bg': '#ffffff',
@@ -1585,6 +1660,13 @@ AURORA_EXACT = {
 AMD_EXACT = {
     'p1': '#ed1c24', 'p2': '#b5141a', 'p_hover': '#ff3d44', 'dark': '#ffffff', 'secondary': '#ffd6d7',
     'focus': '#ffffff', 'g1': '#3b0709', 'g2': '#1a1a1a', 'icon_bg': '#262626', 'row_border': '#333333',
+}
+
+# Lunar Hour Studios — Twilight Iris (#6366F1 -> #A5B4FC) on Deep Nocturne (#070811)
+LUNAR_EXACT = {
+    'mint': '#818cf8', 'p1': '#6366f1', 'p2': '#4f46e5', 'p_hover': '#818cf8',
+    'dark': '#f8fafc', 'secondary': '#e0e7ff', 'focus': '#a5b4fc',
+    'g1': '#1b1f47', 'g2': '#070811', 'icon_bg': '#171c38', 'row_border': '#282e54',
 }
 
 def _hex_ok(value):
@@ -1699,6 +1781,7 @@ def _derive_theme(name, v):
     }
     if name == 'aurora': t.update(AURORA_EXACT)
     if name == 'amd': t.update(AMD_EXACT)
+    if name == 'lunar_hour': t.update(LUNAR_EXACT)
     a, b = _rgb(t['g1']), _rgb(t['g2'])
     def separated(source):
         return '#%02x%02x%02x' % tuple(max(0,min(255,round((x+y)/2 + 1.25*(c-(x+y)/2))))
@@ -1737,11 +1820,11 @@ g_logo = P()
 g_logo_path = None
 g_token = P()
 ID_MODE_DESKTOP = 52
-ROW_IDS = [200, 201, 202, 203]
-ROW_HIT_IDS = [220, 221, 222, 223]
-SC_IDS = [210, 211, 212, 213]
-ROW_NAMES = ['ComfyUI', 'Kitchen Attention', 'Sage Attention', 'Flash Attention']
-ROW_ICONS = ['nodes', 'blocks', 'leaf', 'bolt']
+ROW_IDS = [200, 201, 202, 203, 204]
+ROW_HIT_IDS = [220, 221, 222, 223, 224]
+SC_IDS = [210, 211, 212, 213, 214]
+ROW_NAMES = ['Auto-Tuned', 'ComfyUI', 'Kitchen Attention', 'Sage Attention', 'Flash Attention']
+ROW_ICONS = ['chip', 'nodes', 'blocks', 'leaf', 'bolt']
 UPDATE_DESCRIPTIONS = {
     ID_UPD_EASY: 'EZi and Add-ons',
     ID_UPD_COMFY: 'Latest stable release',
@@ -1751,8 +1834,8 @@ UPDATE_DESCRIPTIONS = {
     ID_SNAP_LAST: 'No snapshots',
     ID_SNAP_PICK: 'No snapshots',
 }
-DESK_IDS = [ID_EZI_DESK, ID_KITCHEN_DESK, ID_SAGE_DESK, ID_FLASH_DESK]
-BROW_IDS = [ID_EZI_BROW, ID_KITCHEN_BROW, ID_SAGE_BROW, ID_FLASH_BROW]
+DESK_IDS = [ID_TUNED_DESK, ID_EZI_DESK, ID_KITCHEN_DESK, ID_SAGE_DESK, ID_FLASH_DESK]
+BROW_IDS = [ID_TUNED_BROW, ID_EZI_BROW, ID_KITCHEN_BROW, ID_SAGE_BROW, ID_FLASH_BROW]
 
 def source_id(index):
     return (DESK_IDS if g_mode == 'Desktop' else BROW_IDS)[index]
@@ -1869,6 +1952,46 @@ def icon(g, kind, x,y,size=24, col=MUTED):
         for a,b in [(3,2),(3,11),(12,11),(12,20),(21,20)]:
             rounded(g,x+a*size/28,y+b*size/28,size/4,size/4,col,None,1)
     elif kind=='bolt': poly([(14,1),(3,14),(11,14),(8,23),(22,9),(13,9)],True)
+    elif kind=='chip':
+        rounded(g,x+5.5*size/24,y+5.5*size/24,13*size/24,13*size/24,None,col,2.5*size/24)
+        rounded(g,x+9.2*size/24,y+9.2*size/24,5.6*size/24,5.6*size/24,col,None,1.2*size/24)
+        for p in (9,15):
+            line(p,2,p,5.2); line(p,18.8,p,22)
+            line(2,p,5.2,p); line(18.8,p,22,p)
+    elif kind=='lunar':
+        # Official Lunar Hour Studios Hourglass emblem (viewBox 64 -> 24)
+        s = size/64.0
+        def lpt(px,py): return int(round((x+px*s)*UI_SCALE)), int(round((y+py*s)*UI_SCALE))
+        h_arc = math.sqrt(21.0*21.0 - 18.0*18.0)
+        white_b = P(); iris_b = P()
+        gp.GdipCreateSolidFill(color('#f8fafc'),ctypes.byref(white_b))
+        gp.GdipCreateSolidFill(MINT if THEME_NAME=='lunar_hour' else color('#818cf8'),ctypes.byref(iris_b))
+        try:
+            for (y_edge, y_c1, y_c2, y_flat, cy_arc, sweep_sign) in [
+                (9.0, 19.0, 22.8, 25.6, 9.0 - h_arc, 1),
+                (55.0, 45.0, 41.2, 38.4, 55.0 + h_arc, -1),
+            ]:
+                p_cres = P(); gp.GdipCreatePath(0,ctypes.byref(p_cres))
+                gp.GdipAddPathBezier(p_cres,*lpt(14.0,y_edge),*lpt(14.5,y_c1),*lpt(26.2,y_c2),*lpt(29.8,y_flat))
+                gp.GdipAddPathLine(p_cres,*lpt(29.8,y_flat),*lpt(34.2,y_flat))
+                gp.GdipAddPathBezier(p_cres,*lpt(34.2,y_flat),*lpt(37.8,y_c2),*lpt(49.5,y_c1),*lpt(50.0,y_edge))
+                a0 = math.atan2(y_edge - cy_arc, 50.0 - 32.0)
+                a1 = math.atan2(y_edge - cy_arc, 14.0 - 32.0)
+                prev_pt = lpt(50.0, y_edge)
+                for step_i in range(1, 19):
+                    ang = a0 + (a1 - a0) * step_i / 18.0
+                    cur_pt = lpt(32.0 + 21.0 * math.cos(ang), cy_arc + 21.0 * math.sin(ang))
+                    gp.GdipAddPathLine(p_cres, prev_pt[0], prev_pt[1], cur_pt[0], cur_pt[1])
+                    prev_pt = cur_pt
+                gp.GdipClosePathFigure(p_cres)
+                gp.GdipFillPath(g,white_b,p_cres); gp.GdipDeletePath(p_cres)
+            p_dia = P(); gp.GdipCreatePath(0,ctypes.byref(p_dia))
+            d_pts = [(32.0,26.6),(36.8,32.0),(32.0,37.4),(27.2,32.0),(32.0,26.6)]
+            for pa,pb in zip(d_pts,d_pts[1:]): gp.GdipAddPathLine(p_dia,*lpt(*pa),*lpt(*pb))
+            gp.GdipClosePathFigure(p_dia)
+            gp.GdipFillPath(g,iris_b,p_dia); gp.GdipDeletePath(p_dia)
+        finally:
+            gp.GdipDeleteBrush(white_b); gp.GdipDeleteBrush(iris_b)
     elif kind=='leaf':
         for coords in [((11,22),(1,20),(0,10),(2,6),(9,9),(13,16),(11,22)),
                        ((12,22),(10,10),(16,4),(23,2),(24,13),(19,21),(12,22))]:
@@ -1960,7 +2083,10 @@ def paint_scene():
     gp.GdipSetSmoothingMode(g,4)
     rounded(g,1,1,BASE_W-2,BASE_H-2,None,color(TC['border_outer']),16)
     _paint_panels(g)
-    if g_logo: gp.GdipDrawImageRect(g,g_logo,sc(22),sc(10),sc(30),sc(30))
+    if THEME_NAME == 'lunar_hour':
+        icon(g,'lunar',22,10,30,MINT)
+    elif g_logo:
+        gp.GdipDrawImageRect(g,g_logo,sc(22),sc(10),sc(30),sc(30))
     gp.GdipDeleteGraphics(g)
     text_at(dc,'ComfyUI EZi',64,8,153,34,'title')
     text_at(dc,'Launcher - AMD',195,10,150,30,'heading',MUTED)
@@ -1970,19 +2096,36 @@ def paint_scene():
         ux=hx+(content_width-(rc.right/UI_SCALE+28))/2
         g=graphics(dc); icon(g,head_icon,ux,66,20,WHITE); gp.GdipDeleteGraphics(g)
         text_at(dc,head,ux+28,60,content_width-28,32,'title')
+    tuned_ready = has_autotuned()
     for n,name in enumerate(ROW_NAMES):
-        y=102+n*64
+        y=96+n*51
         bid=source_id(n)
         missing=is_install_state(bid)
-        status='Not installed' if missing else ('Unavailable' if not available(bid) else ('Default' if n==0 else 'Ready'))
+        untuned=is_untuned_state(bid)
+        if n == 0:
+            status = autotune_summary()
+            active_dot = tuned_ready
+        elif missing:
+            status = 'Not installed'
+            active_dot = False
+        elif not available(bid):
+            status = 'Unavailable'
+            active_dot = False
+        elif n == 1:
+            status = 'Standard' if tuned_ready else 'Default'
+            active_dot = True
+        else:
+            status = 'Ready'
+            active_dot = True
         g=graphics(dc)
-        rounded(g,20,y,344,54,color(TC['row'],155),color(TC['row_border']),10)
-        rounded(g,30,y+10,34,34,color(TC['icon_bg'],190),None,10)
-        icon(g,ROW_ICONS[n],37,y+17,20,MINT)
-        rounded(g,78,y+36,6,6,MINT if status in ('Default','Ready') else MUTED,None,3)
+        row_stroke = MINT if (n == 0 and tuned_ready) else color(TC['row_border'])
+        rounded(g,20,y,344,46,color(TC['row'],155),row_stroke,10)
+        rounded(g,29,y+7,32,32,color(TC['icon_bg'],190),None,9)
+        icon(g,ROW_ICONS[n],36,y+14,18,MINT)
+        rounded(g,73,y+31,6,6,MINT if active_dot else MUTED,None,3)
         gp.GdipDeleteGraphics(g)
-        text_at(dc,name,76,y+3,144,27,'heading')
-        text_at(dc,status,90,y+29,130,20,'small',MINT)
+        text_at(dc,name,71,y+2,150,23,'heading')
+        text_at(dc,status,85,y+24,138,19,'small',MINT if active_dot and not untuned else MUTED)
 
 def draw_control(hdc,hw):
     bid=user32.GetDlgCtrlID(hw)
@@ -1998,13 +2141,25 @@ def draw_control(hdc,hw):
             gp.GdipDeleteGraphics(g)
         return
     selected=(bid==ID_MODE_DESKTOP and g_mode=='Desktop' or bid==ID_MODE_BROWSER and g_mode=='Browser' or bid==ID_MODE_HYBRID and g_mode=='Hybrid')
-    primary=selected or (bid in ROW_IDS and not is_install_state(source_id(ROW_IDS.index(bid))))
+    row_sid = source_id(ROW_IDS.index(bid)) if bid in ROW_IDS else None
+    primary=selected or (row_sid is not None and not is_install_state(row_sid) and not is_untuned_state(row_sid))
     col=WHITE if enabled else color(TC['disabled'])
     g=graphics(hdc)
+    if kind=='autotune':
+        fill = color(TC['btn_hover']) if hover else color(TC['btn'], 225)
+        stroke = MINT if hover or not has_autotuned() else BORDER
+        rounded(g,1,1,w-2,h-2,fill,stroke,7)
+        if user32.GetFocus()==hw: rounded(g,3,3,w-6,h-6,None,color(TC['focus']),5)
+        icon(g,'chip',9,(h-16)/2,16,MINT if enabled else col)
+        gp.GdipDeleteGraphics(g)
+        text_at(hdc,label,29,0,w-34,h,'small',col)
+        return
     if kind not in ('close','version'):
         fill=(color(TC['p_hover']) if hover else (color(TC['p1']),color(TC['p2']))) if primary and enabled else (color(TC['btn_hover']) if hover else color(TC['btn'],200))
         stroke=MINT if primary and enabled else (color(TC['hover_stroke']) if hover else BORDER)
-        if kind=='install': fill=color(TC['install'],180)
+        if kind=='install':
+            fill=color(TC['btn_hover'] if hover else TC['install'],200 if hover else 180)
+            if row_sid in (ID_TUNED_DESK, ID_TUNED_BROW): stroke=MINT if hover else BORDER
         rounded(g,1,1,w-2,h-2,fill,stroke,7)
         if primary and enabled: col=DARK
     if user32.GetFocus()==hw and not (primary and enabled): rounded(g,3,3,w-6,h-6,None,color(TC['focus']),5)
@@ -2255,6 +2410,353 @@ class _SnapshotPopup:
             _bind(user32,'UnregisterClassW',I,wt.LPCWSTR,P)(class_name,instance)
 
 
+class _AutoTunePopup:
+    SCORE_ORDER = [
+        ('kitchen', 'Kitchen INT8',   '--use-ck-attention'),
+        ('sage',    'SageAttention',  '--use-sage-attention'),
+        ('flash',   'FlashAttention', '--use-flash-attention'),
+        ('pytorch', 'PyTorch SDPA',   '--use-pytorch-cross-attention'),
+        ('triton',  'Triton Backend', 'INT8 ConvRot Linear JIT'),
+    ]
+
+    def __init__(self):
+        self.title = 'Auto-Tune GPU Setup'
+        self.width = 548
+        self.height = 416
+        self.hover = None
+        self.focus = 1
+        self.result = None
+        self.done = False
+        self.closing = False
+        self.hwnd = None
+        self.hits = []
+        self.lock = threading.Lock()
+        self.proc = None
+        self.pct = 2
+        self.display_pct = 2.0
+        self.step_msg = 'Initializing AMD ROCm GPU benchmark...'
+        self.gpu_line = 'Detecting AMD Radeon GPU & VRAM...'
+        self.scores = {k: ('Pending', None) for k, _, _ in self.SCORE_ORDER}
+        self.winner_key = None
+        self.summary = ''
+        self.error_msg = ''
+        self.finished = False
+        self.shortcut_saved = False
+
+    def _terminate_proc(self):
+        proc = self.proc
+        if proc and proc.poll() is None:
+            try:
+                subprocess.run(
+                    ['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                    capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=5
+                )
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    def _worker_thread(self):
+        script = root(os.path.join('amd', 'autotune.py'))
+        if not os.path.isfile(script):
+            with self.lock:
+                self.error_msg = 'Missing amd/autotune.py in installation folder.'
+                self.finished = True
+            if self.hwnd:
+                user32.InvalidateRect(self.hwnd, None, False)
+            return
+        try:
+            proc = subprocess.Popen(
+                [EMBEDDED_PY, '-u', script],
+                cwd=ROOT_DIR,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            self.proc = proc
+            for raw in proc.stdout:
+                if self.closing:
+                    break
+                line = raw.strip()
+                if not line or '|' not in line:
+                    continue
+                parts = line.split('|')
+                tag = parts[0]
+                with self.lock:
+                    if tag == 'STEP' and len(parts) >= 3:
+                        try:
+                            self.pct = max(self.pct, min(100, int(parts[1])))
+                        except ValueError:
+                            pass
+                        self.step_msg = parts[2]
+                    elif tag == 'GPU' and len(parts) >= 4:
+                        self.gpu_line = f'{parts[1]}  ·  {parts[2]}  ·  {parts[3]} GiB VRAM'
+                    elif tag == 'SCORE' and len(parts) >= 4:
+                        self.scores[parts[1]] = (parts[2], parts[3] == '1')
+                    elif tag == 'ERROR' and len(parts) >= 2:
+                        self.error_msg = parts[1]
+                    elif tag == 'RESULT' and len(parts) >= 2:
+                        try:
+                            res = json.loads('|'.join(parts[1:]))
+                            self.winner_key = res.get('winner_key')
+                            self.summary = res.get('summary', '')
+                        except ValueError:
+                            pass
+                if self.hwnd:
+                    user32.InvalidateRect(self.hwnd, None, False)
+            rc = proc.wait()
+            with self.lock:
+                if not self.closing and rc != 0 and not self.error_msg and not self.summary:
+                    self.error_msg = f'Auto-Tune exited with code {rc}.'
+                self.finished = True
+                if self.summary:
+                    self.pct = 100
+        except Exception as exc:
+            with self.lock:
+                self.error_msg = str(exc)
+                self.finished = True
+        if self.hwnd:
+            user32.InvalidateRect(self.hwnd, None, False)
+
+    def _button(self, dc, key, label, x, y, w, primary=False):
+        active = self.hover == key
+        focused = self.focus == key
+        g = graphics(dc)
+        fill = color(TC['p_hover']) if active and primary else ((color(TC['p1']), color(TC['p2'])) if primary else color(TC['btn_hover'] if active else TC['btn']))
+        rounded(g, x, y, w, 34, fill, MINT if primary or focused else BORDER, 7)
+        if focused:
+            rounded(g, x + 3, y + 3, w - 6, 28, None, DARK if primary else MINT, 5)
+        gp.GdipDeleteGraphics(g)
+        text_at(dc, label, x, y, w, 34, 'body', DARK if primary else WHITE, True)
+        self.hits.append((key, x, y, w, 34))
+
+    def paint(self, dc):
+        self.hits = []
+        with self.lock:
+            pct = self.pct
+            disp_pct = self.display_pct
+            step_msg = self.step_msg
+            gpu_line = self.gpu_line
+            scores = dict(self.scores)
+            winner_key = self.winner_key
+            summary = self.summary
+            error_msg = self.error_msg
+            finished = self.finished
+            sc_saved = self.shortcut_saved
+
+        g = graphics(dc)
+        rounded(g, 0, 0, self.width, self.height, color(TC['modal']), BORDER, 14)
+        rounded(g, 1, 1, self.width - 2, 52, color(TC['panel']), None, 14)
+        icon(g, 'lunar', 18, 14, 24, MINT)
+        gp.GdipDeleteGraphics(g)
+
+        text_at(dc, self.title, 50, 8, 280, 26, 'title')
+        text_at(dc, 'Lunar Hour Studios  ·  Hardware Profiler', 51, 30, 300, 18, 'small', MUTED)
+        self._button(dc, -1, '×', self.width - 44, 10, 30)
+
+        # GPU Header Strip
+        g = graphics(dc)
+        rounded(g, 20, 62, self.width - 40, 38, color(TC['row']), BORDER, 8)
+        icon(g, 'chip', 30, 72, 18, MINT)
+        gp.GdipDeleteGraphics(g)
+        text_at(dc, gpu_line, 56, 62, self.width - 84, 38, 'body', WHITE)
+
+        if error_msg:
+            g = graphics(dc)
+            rounded(g, 20, 114, self.width - 40, 130, color(TC['row']), MINT, 10)
+            icon(g, 'info', 32, 128, 22, MINT)
+            gp.GdipDeleteGraphics(g)
+            old = gdi32.SelectObject(dc, g_fonts['body'])
+            rgb = WHITE & 0xffffff
+            gdi32.SetBkMode(dc, 1)
+            gdi32.SetTextColor(dc, ((rgb & 255) << 16) | (rgb & 0xff00) | (rgb >> 16))
+            rc = wt.RECT(sc(64), sc(128), sc(self.width - 36), sc(232))
+            user32.DrawTextW(dc, error_msg, -1, ctypes.byref(rc), 0x10 | 0x800)
+            gdi32.SelectObject(dc, old)
+            self._button(dc, 0, 'Close', (self.width - 112) / 2, self.height - 48, 112, True)
+            return
+
+        # Progress bar + step text
+        bar_w = self.width - 40
+        fill_w = max(8.0, bar_w * max(0.02, min(1.0, disp_pct / 100.0)))
+        g = graphics(dc)
+        rounded(g, 20, 110, bar_w, 8, color(TC['btn']), None, 4)
+        rounded(g, 20, 110, fill_w, 8, (color(TC['p1']), color(TC['p2'])), None, 4)
+        gp.GdipDeleteGraphics(g)
+        status_line = ('Saved ' + AUTOTUNE_BAT + '  ·  ' + summary) if (finished and summary) else step_msg
+        text_at(dc, status_line, 20, 122, self.width - 90, 20, 'small', MINT if (finished and summary) else MUTED)
+        text_at(dc, f'{int(round(disp_pct))}%', self.width - 68, 122, 48, 20, 'small', WHITE, True)
+
+        # Scoreboard rows
+        for idx, (key, label, flag_note) in enumerate(self.SCORE_ORDER):
+            ry = 148 + idx * 39
+            val_text, ok_flag = scores.get(key, ('Pending', None))
+            is_win = finished and key == winner_key
+            g = graphics(dc)
+            rounded(
+                g, 20, ry, self.width - 40, 34,
+                color(TC['btn_hover'] if is_win else TC['row']),
+                MINT if is_win else BORDER, 7
+            )
+            dot_col = MINT if ok_flag is True else (MUTED if ok_flag is None else color(TC['disabled']))
+            rounded(g, 31, ry + 14, 6, 6, dot_col, None, 3)
+            if is_win:
+                rounded(g, 290, ry + 7, 74, 20, (color(TC['p1']), color(TC['p2'])), None, 5)
+            gp.GdipDeleteGraphics(g)
+            text_at(dc, label, 45, ry, 132, 34, 'body', WHITE)
+            text_at(dc, flag_note, 176, ry, 112 if is_win else 190, 34, 'small', MUTED)
+            if is_win:
+                text_at(dc, 'FASTEST', 290, ry + 7, 74, 20, 'small', DARK, True)
+            val_col = MINT if (is_win or ok_flag is True) else MUTED
+            text_at(dc, val_text, self.width - 166, ry, 136, 34, 'body' if ok_flag is True else 'small', val_col)
+
+        # Footer buttons
+        by = self.height - 48
+        if not finished:
+            self._button(dc, -1, 'Cancel', self.width - 120, by, 100, False)
+        else:
+            sc_label = 'Shortcut Saved' if sc_saved else '+ Shortcut'
+            self._button(dc, 0, 'Done', 20, by, 96, False)
+            self._button(dc, 2, sc_label, self.width - 266, by, 116, False)
+            self._button(dc, 1, 'Launch Now', self.width - 140, by, 120, True)
+
+    def choose(self, key):
+        if self.closing:
+            return
+        if key == 2 and self.finished and has_autotuned():
+            sid = ID_TUNED_DESK if g_mode == 'Desktop' else ID_TUNED_BROW
+            create_shortcut(sid + 100, close_after=False)
+            with self.lock:
+                self.shortcut_saved = True
+            if self.hwnd:
+                user32.InvalidateRect(self.hwnd, None, False)
+            return
+        self.closing = True
+        if not self.finished:
+            self._terminate_proc()
+            self.result = None
+        else:
+            self.result = 'launch' if key == 1 else 'done'
+        user32.DestroyWindow(self.hwnd)
+
+    def procedure(self, hwnd, msg, wp, lp):
+        if msg == WM_PAINT:
+            ps = PAINTSTRUCT(); dc = user32.BeginPaint(hwnd, ctypes.byref(ps))
+            memory = gdi32.CreateCompatibleDC(dc)
+            bitmap = gdi32.CreateCompatibleBitmap(dc, sc(self.width), sc(self.height))
+            old = gdi32.SelectObject(memory, bitmap)
+            self.paint(memory)
+            gdi32.BitBlt(dc, 0, 0, sc(self.width), sc(self.height), memory, 0, 0, SRCCOPY)
+            gdi32.SelectObject(memory, old); gdi32.DeleteObject(bitmap); gdi32.DeleteDC(memory)
+            user32.EndPaint(hwnd, ctypes.byref(ps)); return 0
+        if msg == WM_ERASEBKGND:
+            return 1
+        if msg == 0x0113:
+            with self.lock:
+                target = float(self.pct)
+                if not self.finished and target < 92.0:
+                    self.display_pct = min(92.0, max(self.display_pct + 0.18, self.display_pct + (target - self.display_pct) * 0.25))
+                else:
+                    self.display_pct += (target - self.display_pct) * 0.45
+                    if abs(target - self.display_pct) < 0.4:
+                        self.display_pct = target
+            user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg in (WM_MOUSEMOVE, WM_LBUTTONDOWN):
+            x = ctypes.c_short(lp & 0xffff).value / UI_SCALE
+            y = ctypes.c_short((lp >> 16) & 0xffff).value / UI_SCALE
+            hit = next((key for key, hx, hy, w, h in self.hits if hx <= x < hx + w and hy <= y < hy + h), None)
+            if msg == WM_LBUTTONDOWN and hit is not None:
+                self.choose(hit); return 0
+            self.hover = hit
+            user32.TrackMouseEvent(ctypes.byref(TRACKMOUSEEVENT(ctypes.sizeof(TRACKMOUSEEVENT), 2, hwnd, 0)))
+            user32.InvalidateRect(hwnd, None, False); return 0
+        if msg == WM_MOUSELEAVE:
+            self.hover = None; user32.InvalidateRect(hwnd, None, False); return 0
+        if msg == 0x100:
+            if wp == 27:
+                self.choose(-1)
+            elif wp in (13, 32) and self.finished:
+                self.choose(self.focus)
+            user32.InvalidateRect(hwnd, None, False); return 0
+        if msg == WM_NCHITTEST:
+            rc = wt.RECT(); user32.GetWindowRect(hwnd, ctypes.byref(rc))
+            x = ctypes.c_short(lp & 0xffff).value - rc.left
+            y = ctypes.c_short((lp >> 16) & 0xffff).value - rc.top
+            if 0 <= y < sc(52) and 0 <= x < sc(self.width - 48):
+                return HTCAPTION
+        if msg == 0x10:
+            self.choose(-1); return 0
+        if msg == WM_DESTROY:
+            user32.KillTimer(hwnd, 2)
+            self.done = True; return 0
+        return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+    def show(self):
+        global g_modal
+        previous = user32.GetFocus()
+        self.callback = WNDPROC(self.procedure)
+        instance = kernel32.GetModuleHandleW(None)
+        class_name = 'EZiAutoTunePopup_' + str(id(self))
+        wc = WNDCLASSEX(); wc.cbSize = ctypes.sizeof(wc)
+        wc.lpfnWndProc = self.callback; wc.hInstance = instance
+        wc.hCursor = user32.LoadCursorW(None, IDC_ARROW); wc.lpszClassName = class_name
+        if not user32.RegisterClassExW(ctypes.byref(wc)):
+            raise ctypes.WinError()
+        anchor = wt.RECT(); work = wt.RECT()
+        user32.GetWindowRect(g_hwnd, ctypes.byref(anchor))
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [('cbSize', U), ('rcMonitor', wt.RECT), ('rcWork', wt.RECT), ('dwFlags', U)]
+        monitor = MONITORINFO(); monitor.cbSize = ctypes.sizeof(monitor)
+        if user32.GetMonitorInfoW(user32.MonitorFromWindow(g_hwnd, 2), ctypes.byref(monitor)):
+            work = monitor.rcWork
+        else:
+            user32.SystemParametersInfoW(0x30, 0, ctypes.byref(work), 0)
+        x = (anchor.left + anchor.right - sc(self.width)) // 2
+        y = (anchor.top + anchor.bottom - sc(self.height)) // 2
+        x = max(work.left + 8, min(x, work.right - sc(self.width) - 8))
+        y = max(work.top + 8, min(y, work.bottom - sc(self.height) - 8))
+        was_modal = g_modal
+        was_enabled = user32.IsWindowEnabled(g_hwnd)
+        g_modal = True
+        try:
+            self.hwnd = user32.CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class_name, self.title, WS_POPUP,
+                x, y, sc(self.width), sc(self.height), g_hwnd, None, instance, None
+            )
+            if not self.hwnd:
+                raise ctypes.WinError()
+            user32.SetWindowRgn(self.hwnd, gdi32.CreateRoundRectRgn(0, 0, sc(self.width) + 1, sc(self.height) + 1, sc(28), sc(28)), True)
+            user32.EnableWindow(g_hwnd, False)
+            user32.ShowWindow(self.hwnd, SW_SHOW); user32.SetForegroundWindow(self.hwnd)
+            user32.SetFocus(self.hwnd)
+            user32.SetTimer(self.hwnd, 2, 50, None)
+            threading.Thread(target=self._worker_thread, daemon=True).start()
+            msg = wt.MSG()
+            while not self.done:
+                status = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if status <= 0:
+                    if status == 0:
+                        user32.PostQuitMessage(msg.wParam)
+                    break
+                user32.TranslateMessage(ctypes.byref(msg)); user32.DispatchMessageW(ctypes.byref(msg))
+            return self.result
+        finally:
+            self._terminate_proc()
+            if self.hwnd and not self.done:
+                user32.DestroyWindow(self.hwnd)
+            user32.EnableWindow(g_hwnd, was_enabled)
+            user32.SetForegroundWindow(g_hwnd)
+            if previous:
+                user32.SetFocus(previous)
+            g_modal = was_modal
+            _bind(user32, 'UnregisterClassW', I, wt.LPCWSTR, P)(class_name, instance)
+
+
 def add_tip(hw, text):
     buf=ctypes.create_unicode_buffer(text); g_tip_texts.append(buf)
     ti=TOOLINFOW(); ti.cbSize=ctypes.sizeof(ti); ti.uFlags=0x11
@@ -2309,14 +2811,16 @@ def refresh_controls():
     for n,bid in enumerate(ROW_IDS):
         sid=source_id(n)
         missing=is_install_state(sid)
-        label='+ Install' if missing else 'Launch'
-        spec=list(g_control_specs[bid]); spec[4]=label; spec[5]='install' if missing else 'button'; g_control_specs[bid]=tuple(spec)
+        untuned=is_untuned_state(sid)
+        label='Tune GPU' if untuned else ('+ Install' if missing else 'Launch')
+        spec=list(g_control_specs[bid]); spec[4]=label; spec[5]='install' if (missing or untuned) else 'button'; g_control_specs[bid]=tuple(spec)
         user32.SetWindowTextW(g_controls[bid],label+' '+ROW_NAMES[n]+' ('+g_mode+')')
         user32.EnableWindow(g_controls[bid],available(sid))
         user32.SetWindowTextW(g_controls[ROW_HIT_IDS[n]],label+' '+ROW_NAMES[n]+' ('+g_mode+')')
         user32.EnableWindow(g_controls[ROW_HIT_IDS[n]],available(sid))
-        user32.EnableWindow(g_controls[SC_IDS[n]],available(sid) and not missing)
-        user32.ShowWindow(g_controls[SC_IDS[n]],0 if missing else SW_SHOW)
+        can_sc = available(sid) and not missing and not untuned
+        user32.EnableWindow(g_controls[SC_IDS[n]],can_sc)
+        user32.ShowWindow(g_controls[SC_IDS[n]],SW_SHOW if can_sc else 0)
     user32.EnableWindow(g_controls[ID_UPD_COMFY],available(ID_UPD_COMFY))
     user32.EnableWindow(g_controls[ID_SC_UPD_COMFY],available(ID_SC_UPD_COMFY))
     user32.EnableWindow(g_controls[ID_UPD_COMFY_NODE],available(ID_UPD_COMFY_NODE))
@@ -2342,7 +2846,7 @@ def handle_command(bid):
         return
     if bid in SC_IDS:
         sid=source_id(SC_IDS.index(bid))
-        if available(sid) and not is_install_state(sid): create_shortcut(sid+100)
+        if available(sid) and not is_install_state(sid) and not is_untuned_state(sid): create_shortcut(sid+100)
         return
     if bid in ACTIONS and available(bid): ACTIONS[bid]()
 
@@ -2437,13 +2941,13 @@ def main():
         paint_scene()
         create_control(ID_VERSION,BASE_W-120,12,72,24,'v'+VERSION,'version','Open project page')
         create_control(ID_CLOSE,BASE_W-40,10,28,28,'Close','close')
-        create_control(ID_TRITON,BASE_W-234,12,106,24,triton_label(),'button','Turn the Triton backend on or off')
+        create_control(ID_AUTOTUNE,BASE_W-256,11,128,26,'Auto-Tune GPU','autotune','Benchmark your AMD GPU (Attention + Triton + VRAM) and create Start ComfyUI Auto-Tuned.bat')
         for bid,x,label,kind in [(ID_MODE_DESKTOP,20,'Desktop','desktop'),(ID_MODE_BROWSER,138,'Browser','browser'),(ID_MODE_HYBRID,256,'Hybrid','hybrid')]:
-            create_control(bid,x,60,108,32,label,kind)
+            create_control(bid,x,58,108,30,label,kind)
         for n,bid in enumerate(ROW_IDS):
-            create_control(ROW_HIT_IDS[n],20,102+n*64,344,54,ROW_NAMES[n],'row')
-            create_control(bid,226,112+n*64,84,34,'Launch')
-            create_control(SC_IDS[n],320,112+n*64,34,34,'Create shortcut for '+ROW_NAMES[n],'shortcut','Create desktop shortcut for the selected mode')
+            create_control(ROW_HIT_IDS[n],20,96+n*51,344,46,ROW_NAMES[n],'row')
+            create_control(bid,226,103+n*51,84,32,'Launch')
+            create_control(SC_IDS[n],320,103+n*51,32,32,'Create shortcut for '+ROW_NAMES[n],'shortcut','Create desktop shortcut for the selected mode')
         for n,(bid,label) in enumerate([(ID_UPD_EASY,'Easy-Install'),(ID_UPD_COMFY,'ComfyUI Stable'),
                                        (ID_SC_UPD_COMFY,'ComfyUI Latest'),(ID_UPD_COMFY_NODE,'ComfyUI + Nodes')]):
             hw=create_control(bid,394,102+n*64,174,54,label,'update')

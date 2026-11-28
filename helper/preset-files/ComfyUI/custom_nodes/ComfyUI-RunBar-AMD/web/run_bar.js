@@ -46,8 +46,15 @@ hideStyle.textContent = Object.values(buttons)
 
 function applyVisibility() {
     const show = app.ui.settings.getSettingValue(SHOW_SETTING, true);
-    if (show) hideStyle.remove();
-    else document.head.appendChild(hideStyle);
+    if (show) {
+        hideStyle.remove();
+        sample();
+        schedule();
+    } else {
+        document.head.appendChild(hideStyle);
+        clearTimeout(poll);
+        poll = null;
+    }
 }
 
 function clockText(seconds) {
@@ -76,7 +83,7 @@ async function readStats() {
                 usePixaroma = false;
             }
         } catch {
-            usePixaroma = false;
+            // Transient error while ComfyUI is restarting or busy; retry Pixaroma next sample.
         }
     }
     const stats = await (await api.fetchApi("/system_stats")).json();
