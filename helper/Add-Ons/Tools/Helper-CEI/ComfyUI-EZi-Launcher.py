@@ -1,4 +1,4 @@
-VERSION = '0.1.36-amd'
+VERSION = '0.1.37-amd'
 
 import glob
 import os

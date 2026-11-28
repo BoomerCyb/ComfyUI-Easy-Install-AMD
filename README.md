@@ -176,6 +176,10 @@ The combined AMD installer is GPL-3.0; original Easy Install components retain
 their MIT terms. Both notices are preserved in `LICENSE`. Downloaded models
 retain their own licenses. This AMD edition is independent of the upstream authors.
 
+### v0.1.37-amd - 2026-11-28
+
+The **Pixaroma Workflows** tab in Easy Menu now includes a **Download All Custom Nodes** button right next to **Download All Workflows**, scanning every installed Pixaroma episode workflow (`Ep01`+) and installing or updating all required custom nodes safely under AMD ROCm package constraints (`Nunchaku-AMD`, `FishAudioS2`, `ComfyUI-Pixaroma`, and Comfy Registry / Manager nodes).
+
 ### v0.1.36-amd (EZi 3.30.1 & Hardware Auto-Tuner) - 2026-11-28
 
 The AMD edition now includes Ivo's ComfyUI-Easy-Install 3.30.1: concurrent downloads show one pinned progress line per file at the bottom of the console, and the screenshot / screen-recorder crop selection reaches the bottom of the window and stays active when dragging outside the window.

@@ -1,4 +1,4 @@
-APP_VERSION = "0.1.36-amd"
+APP_VERSION = "0.1.37-amd"
 
 import sys
 import os
@@ -6021,6 +6021,10 @@ class Api:
         # Own console window: ComfyUI keeps running and lists the new workflows on refresh.
         subprocess.Popen(['cmd.exe', '/c', os.path.join(ROOT_DIR, 'amd', 'pixaroma-workflows.bat')],
                          cwd=ROOT_DIR, creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+    def install_pixaroma_nodes(self):
+        self._start_operation(self._do_run_bat, os.path.join(ROOT_DIR, 'amd', 'pixaroma-nodes.bat'),
+                              'Installing Pixaroma Custom Nodes...')
 
     def _do_models_linker(self):
         try:
